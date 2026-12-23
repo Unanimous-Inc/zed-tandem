@@ -1,0 +1,14 @@
+name = "Tandem"
+grammar = "tandem"
+path_suffixes = ["tdm"]
+line_comments = ["// "]
+block_comment = ["/* ", " */"]
+autoclose_before = ";:.,=}])>"
+brackets = [
+  ["{", "}"],
+  ["[", "]"],
+  ["(", ")"],
+]
+word_characters = ["$"]
+tab_size = 2
+hard_tabs = false
