@@ -9,6 +9,10 @@ and is pinned here to a commit, so the parser cannot move under an installed
 extension. The language is Tandem,
 [Unanimous-Inc/tandem](https://github.com/Unanimous-Inc/tandem).
 
+**Docs status:** documents the extension against Tandem 4.12.1 and
+tandem-treesitter at `c0cd582` (the commit `extension.toml` pins), checked at
+`c8d1ab1`.
+
 ## Install
 
 Zed has no command that installs a dev extension, so this is the click path:
@@ -55,11 +59,13 @@ opens the file):
 ```
 
 If `tdm-fmt` is not on Zed's `PATH` — a GUI-launched app usually does not see
-`~/.local/bin` — give the full path:
+`~/.local/bin` — give the absolute path on your own machine:
 
 ```json
-"command": "/home/arti/.local/bin/tdm-fmt"
+"command": "/home/YOU/.local/bin/tdm-fmt"
 ```
+
+Substitute your own user name for `YOU`; `~` is not expanded in that field.
 
 ## Diagnostics
 
