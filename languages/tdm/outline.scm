@@ -21,6 +21,10 @@
   "fn" @context
   name: (identifier) @name) @item
 
+(extern_declaration
+  "extern" @context
+  name: (identifier) @name) @item
+
 (method_definition
   name: (_) @name) @item
 

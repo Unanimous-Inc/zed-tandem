@@ -5,7 +5,9 @@ The grammar is checked out at the exact commit extension.toml pins, so a query
 that names a node the pinned grammar does not have fails here instead of in
 Zed. Each query must also capture something in tests/sample.tdm: a query that
 compiles but matches nothing is how the primary_expression change silently
-broke the call patterns.
+broke the call patterns. The sample itself must parse without an ERROR or a
+MISSING node, and the captures the 4.13 nodes rely on are checked by the text
+they land on, not only by capture name.
 
 The tree-sitter CLI is read from $TREE_SITTER or PATH. Set
 $TANDEM_TREESITTER_DIR to use an existing checkout instead of cloning one.
@@ -13,26 +15,28 @@ $TANDEM_TREESITTER_DIR to use an existing checkout instead of cloning one.
 
 from __future__ import annotations
 
-import os
 import pathlib
-import shutil
-import subprocess
+import re
 import sys
 import tempfile
-import tomllib
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.dont_write_bytecode = True
+
+from grammar import ROOT, find_cli, load_grammar, parse_files, run_query
+
 SAMPLE = ROOT / "tests/sample.tdm"
 
-# Captures each query must produce on the sample. The empty injections query is
-# checked for compilation only.
+# Captures each query must produce on the sample.
 REQUIRED_CAPTURES = {
     "highlights": (
         "comment",
         "keyword",
+        "keyword.operator",
         "type",
+        "type.builtin",
         "function",
         "function.method",
+        "variable",
         "variable.parameter",
         "string.special",
         "punctuation.special",
@@ -43,56 +47,53 @@ REQUIRED_CAPTURES = {
     "outline": ("item", "name", "context"),
 }
 
+# Captures that must land on specific text in the sample. A capture name alone
+# proves the query compiles, not that it matches the node the 4.13 grammar
+# introduced: `kind`, `is`, `extern`, `unsafe`, a C type, a qualified type and
+# a shorthand pattern each have a unique spelling in the sample for this.
+REQUIRED_CAPTURE_TEXTS = {
+    "highlights": {
+        "keyword.operator": ("kind", "is"),
+        "keyword": ("extern", "load", "unsafe", "get", "set"),
+        "type.builtin": ("f32",),
+        "string.special": ('"libz.so.1"',),
+        "function": ("zlibVersion",),
+        "type": ("LayoutNode",),
+        "variable": ("alpha",),
+        "variable.parameter": ("radians",),
+    },
+    "indents": {
+        "indent": ("(radians: f64)",),
+    },
+    "folds": {
+        "fold": ("(radians: f64)",),
+    },
+    "outline": {
+        "name": ("zlibVersion",),
+        "context": ("extern",),
+    },
+}
 
-def find_cli() -> str | None:
-    override = os.environ.get("TREE_SITTER")
-    if override:
-        return override
-    return shutil.which("tree-sitter")
-
-
-def grammar_checkout(repository: str, rev: str, scratch: pathlib.Path) -> pathlib.Path:
-    override = os.environ.get("TANDEM_TREESITTER_DIR")
-    if override:
-        return pathlib.Path(override).resolve()
-
-    checkout = scratch / "tandem-treesitter"
-    clone = subprocess.run(
-        ["git", "clone", "--quiet", "--no-checkout", repository, str(checkout)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if clone.returncode != 0:
-        raise RuntimeError(f"git clone {repository} failed: {clone.stderr.strip()}")
-    checkout_rev = subprocess.run(
-        ["git", "-C", str(checkout), "checkout", "--quiet", rev],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if checkout_rev.returncode != 0:
-        raise RuntimeError(
-            f"grammar commit {rev} is not in {repository}: {checkout_rev.stderr.strip()}"
-        )
-    return checkout
+CAPTURE_LINE = re.compile(
+    r"capture: (?:\d+ - )?([\w.]+), start: \(\d+, \d+\), end: \(\d+, \d+\)"
+    r"(?:, text: `(.*)`)?$"
+)
 
 
-def run_query(cli: str, grammar: pathlib.Path, query: pathlib.Path, *paths: pathlib.Path):
-    return subprocess.run(
-        [cli, "query", "-p", str(grammar), str(query), *(str(path) for path in paths)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+def captures(output: str) -> dict[str, set[str]]:
+    found: dict[str, set[str]] = {}
+    for line in output.splitlines():
+        match = CAPTURE_LINE.search(line.strip())
+        if not match:
+            continue
+        name, text = match.groups()
+        found.setdefault(name, set())
+        if text is not None:
+            found[name].add(text)
+    return found
 
 
 def main() -> int:
-    extension = tomllib.loads((ROOT / "extension.toml").read_text())
-    grammar = extension["grammars"]["tandem"]
-    repository = grammar["repository"]
-    rev = grammar["rev"]
-
     cli = find_cli()
     if not cli:
         print(
@@ -104,14 +105,22 @@ def main() -> int:
     errors: list[str] = []
     with tempfile.TemporaryDirectory(prefix="zed-tandem-queries-") as tmp:
         try:
-            checkout = grammar_checkout(repository, rev, pathlib.Path(tmp))
+            grammar = load_grammar(cli, pathlib.Path(tmp))
         except RuntimeError as error:
             print(f"check_queries: {error}", file=sys.stderr)
             return 2
+        rev = grammar.rev
+
+        parsed = parse_files(grammar, SAMPLE)
+        if parsed.returncode != 0:
+            errors.append(
+                f"{SAMPLE.relative_to(ROOT)} does not parse against {rev[:7]}: "
+                f"{(parsed.stdout + parsed.stderr).strip()}"
+            )
 
         for name in ("highlights", "brackets", "indents", "folds", "outline"):
             query = ROOT / f"languages/tdm/{name}.scm"
-            compiled = run_query(cli, checkout, query)
+            compiled = run_query(grammar, query)
             if compiled.returncode != 0:
                 errors.append(
                     f"{query.relative_to(ROOT)} does not compile against {rev[:7]}: "
@@ -119,19 +128,27 @@ def main() -> int:
                 )
                 continue
 
-            matched = run_query(cli, checkout, query, SAMPLE)
+            matched = run_query(grammar, query, SAMPLE)
             if matched.returncode != 0:
                 errors.append(
                     f"{query.relative_to(ROOT)} failed on {SAMPLE.relative_to(ROOT)}: "
                     f"{matched.stderr.strip()}"
                 )
                 continue
+            found = captures(matched.stdout)
             for capture in REQUIRED_CAPTURES[name]:
-                if capture not in matched.stdout:
+                if capture not in found:
                     errors.append(
                         f"{query.relative_to(ROOT)} produced no {capture} capture on "
                         f"{SAMPLE.relative_to(ROOT)}"
                     )
+            for capture, texts in REQUIRED_CAPTURE_TEXTS.get(name, {}).items():
+                for text in texts:
+                    if text not in found.get(capture, set()):
+                        errors.append(
+                            f"{query.relative_to(ROOT)} did not capture {text!r} as "
+                            f"{capture} on {SAMPLE.relative_to(ROOT)}"
+                        )
 
     if errors:
         for error in errors:

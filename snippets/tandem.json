@@ -1,0 +1,250 @@
+{
+  "Function": {
+    "prefix": "fn",
+    "body": [
+      "fn ${1:name}(${2:arg}: ${3:f64}): ${4:void} {",
+      "  $0",
+      "}"
+    ],
+    "description": "A named function"
+  },
+  "Async function": {
+    "prefix": "afn",
+    "body": [
+      "async fn ${1:name}(${2:arg}: ${3:string}): Promise<${4:void}> {",
+      "  $0",
+      "}"
+    ],
+    "description": "An async function returning a Promise"
+  },
+  "Coroutine function": {
+    "prefix": "fnc",
+    "body": [
+      "fn* ${1:name}(${2:limit}: ${3:f64}) {",
+      "  $0",
+      "}"
+    ],
+    "description": "A coroutine function (fn*)"
+  },
+  "Main function": {
+    "prefix": "main",
+    "body": [
+      "fn main(): void {",
+      "  $0",
+      "}"
+    ],
+    "description": "The program entry point"
+  },
+  "Class": {
+    "prefix": "class",
+    "body": [
+      "class ${1:Name} {",
+      "  ${2:field}: ${3:f64} = ${4:0};",
+      "",
+      "  ${5:method}(self: ${1:Name}): ${6:void} {",
+      "    $0",
+      "  }",
+      "}"
+    ],
+    "description": "A class with a field and a method"
+  },
+  "Interface": {
+    "prefix": "interface",
+    "body": [
+      "interface ${1:Name} {",
+      "  ${2:member}: ${3:string};",
+      "}"
+    ],
+    "description": "An interface declaration"
+  },
+  "Enum": {
+    "prefix": "enum",
+    "body": [
+      "enum ${1:Name} {",
+      "  ${2:First},",
+      "  ${3:Second},",
+      "}"
+    ],
+    "description": "An enum declaration"
+  },
+  "Type alias": {
+    "prefix": "type",
+    "body": [
+      "type ${1:Name} = ${2:string};"
+    ],
+    "description": "A type alias"
+  },
+  "Const binding": {
+    "prefix": "const",
+    "body": [
+      "const ${1:name}: ${2:f64} = ${3:0};"
+    ],
+    "description": "A const binding"
+  },
+  "Let binding": {
+    "prefix": "let",
+    "body": [
+      "let ${1:name}: ${2:f64} = ${3:0};"
+    ],
+    "description": "A let binding"
+  },
+  "If statement": {
+    "prefix": "if",
+    "body": [
+      "if (${1:condition}) {",
+      "  $0",
+      "}"
+    ],
+    "description": "An if statement"
+  },
+  "If else": {
+    "prefix": "ifelse",
+    "body": [
+      "if (${1:condition}) {",
+      "  ${2}",
+      "} else {",
+      "  $0",
+      "}"
+    ],
+    "description": "An if/else statement"
+  },
+  "For loop": {
+    "prefix": "for",
+    "body": [
+      "for (let ${1:i} = 0; ${1:i} < ${2:n}; ${1:i}++) {",
+      "  $0",
+      "}"
+    ],
+    "description": "A counted for loop"
+  },
+  "For of loop": {
+    "prefix": "forof",
+    "body": [
+      "for (const ${1:item} of ${2:items}) {",
+      "  $0",
+      "}"
+    ],
+    "description": "A for-of loop over an iterable"
+  },
+  "For in loop": {
+    "prefix": "forin",
+    "body": [
+      "for (const ${1:key} in ${2:object}) {",
+      "  $0",
+      "}"
+    ],
+    "description": "A for-in loop over an object's keys"
+  },
+  "While loop": {
+    "prefix": "while",
+    "body": [
+      "while (${1:condition}) {",
+      "  $0",
+      "}"
+    ],
+    "description": "A while loop"
+  },
+  "Switch": {
+    "prefix": "switch",
+    "body": [
+      "switch (${1:value}) {",
+      "  case ${2:first}:",
+      "    $0",
+      "    break;",
+      "  default:",
+      "    break;",
+      "}"
+    ],
+    "description": "A switch statement"
+  },
+  "Try catch": {
+    "prefix": "try",
+    "body": [
+      "try {",
+      "  ${1}",
+      "} catch (${2:error}) {",
+      "  $0",
+      "}"
+    ],
+    "description": "A try/catch statement"
+  },
+  "Import": {
+    "prefix": "import",
+    "body": [
+      "import { ${1:name} } from \"${2:module}\";"
+    ],
+    "description": "A named import"
+  },
+  "Export": {
+    "prefix": "export",
+    "body": [
+      "export { ${1:name} };"
+    ],
+    "description": "An export list"
+  },
+  "Extern declaration": {
+    "prefix": "extern",
+    "body": [
+      "extern \"${1:m}\" fn ${2:name}(${3:arg}: ${4:f64}): ${5:f64};"
+    ],
+    "description": "A C function declaration"
+  },
+  "Extern load declaration": {
+    "prefix": "externload",
+    "body": [
+      "extern load \"${1:libz.so.1}\" fn ${2:name}(): ${3:cstring};"
+    ],
+    "description": "A C function bound through dlopen on first call"
+  },
+  "Unsafe block": {
+    "prefix": "unsafe",
+    "body": [
+      "unsafe {",
+      "  $0",
+      "}"
+    ],
+    "description": "An unsafe block for calling C functions"
+  },
+  "Defer statement": {
+    "prefix": "defer",
+    "body": [
+      "defer ${1:cleanup()};"
+    ],
+    "description": "A defer statement"
+  },
+  "Print line": {
+    "prefix": "println",
+    "body": [
+      "println(${1:value});"
+    ],
+    "description": "Print a value followed by a newline"
+  },
+  "Assert": {
+    "prefix": "assert",
+    "body": [
+      "assert(${1:condition}, \"${2:message}\");"
+    ],
+    "description": "Assert a condition with a message"
+  },
+  "Kind expression": {
+    "prefix": "kind",
+    "body": [
+      "const ${1:name} = kind ${2:value};"
+    ],
+    "description": "Bind the runtime kind of a value"
+  },
+  "Is expression": {
+    "prefix": "is",
+    "body": [
+      "const ${1:name} = ${2:value} is ${3:Type};"
+    ],
+    "description": "Bind an is check against a class"
+  },
+  "Arrow function": {
+    "prefix": "arrow",
+    "body": [
+      "const ${1:name} = (${2:arg}: ${3:f64}): ${4:f64} => ${5:arg};"
+    ],
+    "description": "An arrow function bound to a const"
+  }
+}

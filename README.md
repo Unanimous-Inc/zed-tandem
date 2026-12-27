@@ -1,8 +1,8 @@
 # zed-tandem
 
 Tandem (`.tdm`) support for [Zed](https://zed.dev): syntax highlighting,
-brackets, folds, indentation, an outline, diagnostics and formatting through
-`tdm-lsp`.
+brackets, folds, indentation, an outline, snippets, diagnostics and formatting
+through `tdm-lsp`.
 
 The tree-sitter grammar lives in
 [Unanimous-Inc/tandem-treesitter](https://github.com/Unanimous-Inc/tandem-treesitter)
@@ -11,8 +11,8 @@ extension. The language is Tandem,
 [Unanimous-Inc/tandem](https://github.com/Unanimous-Inc/tandem).
 
 **Docs status:** documents the extension against Tandem 4.13.0 and
-tandem-treesitter at `04ae09a` (the commit `extension.toml` pins), checked at
-`5b24c4b`.
+tandem-treesitter at `1d440d92` (the commit `extension.toml` pins), checked at
+`82a5a9d`.
 
 ## Install
 
@@ -104,6 +104,34 @@ If `tdm-fmt` is not on Zed's `PATH` — a GUI-launched app usually does not see
 
 Substitute your own user name for `YOU`; `~` is not expanded in that field.
 
+## Snippets
+
+`snippets/tandem.json` carries the Tandem snippets Zed offers in the completion
+menu. Zed matches a snippet file to a language by the file's stem, so the file
+is named after the language lowercased (`tandem.json` for `Tandem`). The
+snippets cover the declarations (`fn`, `afn`, `fnc`, `main`, `class`,
+`interface`, `enum`, `type`, `const`, `let`), control flow (`if`, `ifelse`,
+`for`, `forof`, `forin`, `while`, `switch`, `try`), modules (`import`,
+`export`), the C surface (`extern`, `externload`, `unsafe`) and the everyday
+statements (`defer`, `println`, `assert`, `kind`, `is`, `arrow`).
+
+Type a prefix in a `.tdm` buffer and pick the snippet from the completion menu;
+Tab moves through the placeholders and `$0` is the final cursor position. To add
+your own, edit `snippets/tandem.json` in a dev checkout or put a `tandem.json`
+in Zed's snippets directory (`zed: snippets` opens the folder). The format is
+Zed's VS Code snippet subset: an object of name → `{prefix, body, description}`,
+with no other fields.
+
+## Project tasks
+
+Zed tasks are project-level, not part of an extension: the
+[Unanimous-Inc/tandem](https://github.com/Unanimous-Inc/tandem) repository ships
+`.zed/tasks.json` with tasks for building the compiler, running the current
+file, checking, formatting and linting it, and running the test suites,
+examples and benchmarks. Open the tandem checkout in Zed and run the
+**`task: spawn`** action; the tasks are documented in that repository's
+[docs/zed.md](https://github.com/Unanimous-Inc/tandem/blob/main/docs/zed.md).
+
 ## Checks
 
 `scripts/check.sh` runs the gates:
@@ -111,33 +139,42 @@ Substitute your own user name for `YOU`; `~` is not expanded in that field.
 - `cargo test --locked` — the server resolution rules in `src/lib.rs`.
 - `cargo build --locked --target wasm32-wasip2 --release` — the target Zed
   compiles extensions with.
-- `scripts/check_manifest.py` — the manifest, lockfile, language config and
-  the claims in this README.
+- `scripts/check_manifest.py` — the manifest, lockfile, language config,
+  snippets registration and the claims in this README.
 - `scripts/check_queries.py` — every query compiles against the grammar commit
-  `extension.toml` pins and captures something in `tests/sample.tdm`. Needs the
-  `tree-sitter` CLI (`TREE_SITTER` overrides the path) and either network access
-  to clone the grammar or `TANDEM_TREESITTER_DIR` pointing at a checkout.
+  `extension.toml` pins, `tests/sample.tdm` parses cleanly, and the 4.13 nodes
+  are captured by the text they land on. Needs the `tree-sitter` CLI
+  (`TREE_SITTER` overrides the path) and either network access to clone the
+  grammar or `TANDEM_TREESITTER_DIR` pointing at a checkout.
+- `scripts/check_snippets.py` — the snippets file is valid JSON in Zed's snippet
+  format and every snippet body parses with the pinned grammar.
 - `scripts/lsp_smoke.py` — `tdm-lsp` answers initialize, diagnostics and
   formatting over stdio. Needs `tdm-lsp` and `tandem` on `PATH` (`TDM_LSP` and
   `TANDEM_BIN` override them).
+
+`scripts/grammar.py` is the shared helper the query and snippet checks use to
+check out the pinned grammar and build its parser once per run.
 
 ## What is in here
 
 | File | Does |
 |---|---|
-| `extension.toml` | the manifest, the grammar pinned to a commit, and the `tdm-lsp` language server |
+| `extension.toml` | the manifest, the grammar pinned to a commit, the snippets file and the `tdm-lsp` language server |
 | `Cargo.toml` | the Rust crate that builds the language-server adapter |
 | `Cargo.lock` | the pinned dependency tree for the wasm build |
 | `src/lib.rs` | finds `tdm-lsp` on `PATH` or `TANDEM_LSP` and launches it |
 | `languages/tdm/config.toml` | name, `.tdm` suffix, `// ` and `/* */` comments, brackets, two-space indent |
-| `languages/tdm/highlights.scm` | highlighting, in Zed's capture set with fallbacks |
+| `languages/tdm/highlights.scm` | highlighting, in Zed's capture set with fallbacks, including the 4.13 operator words, `extern`, `unsafe`, qualified types and C types |
 | `languages/tdm/brackets.scm` | bracket matching and rainbow brackets |
 | `languages/tdm/indents.scm` | syntax-aware indentation |
-| `languages/tdm/folds.scm` | fold ranges |
-| `languages/tdm/outline.scm` | the outline panel and symbol search |
+| `languages/tdm/folds.scm` | fold ranges, including `extern` parameter lists |
+| `languages/tdm/outline.scm` | the outline panel and symbol search, including `extern` declarations |
+| `snippets/tandem.json` | the Tandem snippets Zed offers in completions |
 | `scripts/check.sh` | runs every gate below |
-| `scripts/check_manifest.py` | manifest, lockfile, language config and README checks |
-| `scripts/check_queries.py` | compiles every query against the pinned grammar |
+| `scripts/check_manifest.py` | manifest, lockfile, language config, snippets registration and README checks |
+| `scripts/check_queries.py` | compiles every query against the pinned grammar and checks the captures on the sample |
+| `scripts/check_snippets.py` | validates the snippets file and parses every snippet body with the pinned grammar |
+| `scripts/grammar.py` | checks out and builds the pinned grammar for the query and snippet checks |
 | `scripts/lsp_smoke.py` | speaks LSP to `tdm-lsp` over stdio |
 | `tests/sample.tdm` | the sample the query checks run against |
 

@@ -10,14 +10,14 @@ export { a as b } from "mod";
 export * from "mod";
 
 type Pair<T> = [T, T];
-type Callback = fn(number, string): void;
-type Arrow = (a: number) => string;
-type Union = number | string;
-type Arr = number[];
-type Boxed = Box<number>;
+type Callback = fn(f64, string): void;
+type Arrow = (a: f64) => string;
+type Union = f64 | string;
+type Arr = f64[];
+type Boxed = Box<f64>;
 
 interface Shape<T> {
-  area(): number;
+  area(): f64;
   name?: string;
   label: string;
 }
@@ -29,71 +29,111 @@ enum Color {
 }
 
 class Base {
-  static count: number = 0;
+  static count: f64 = 0;
   private name?: string;
 
-  get value(): number {
+  get value(): f64 {
     return 1;
   }
 
-  set value(v: number) {
+  set value(v: f64) {
     this.name = v;
   }
 
-  method<T>(a: number, b?: string): T {
+  method<T>(a: f64, b?: string): T {
     return a as T;
   }
 }
 
-class Derived extends ns.Base {
-  area(): number {
+class Derived extends ns.Base implements Shape<f64> {
+  area(): f64 {
     return 1;
   }
 }
 
-fn add(a: number, b: number): number {
+extern "m" fn cos(radians: f64): f64;
+extern "m" fn sinf(radians: f32): f32;
+extern load "libz.so.1" fn zlibVersion(): cstring;
+extern "c" fn getpid();
+
+const kind = 1;
+const is = false;
+
+fn add(a: f64, b: f64): f64 {
   return a + b;
 }
 
-async fn fetch(url: string): Promise<string> {
+fn rect(node: flex.LayoutNode): ui.TextRenderable {
+  return node;
+}
+
+fn dist({ x, y }: Point): f64 {
+  return x + y;
+}
+
+fn sumFirstAndThird([a, , c]: f64[]): f64 {
+  return a + c;
+}
+
+fn take({ x }?: any): f64 {
+  return x;
+}
+
+async fn fetchData(url: string): Promise<string> {
   const r = await get(url);
   return r;
 }
 
+fn* counter(limit: f64) {
+  yield 1;
+}
+
 fn main() {
-  let x: number = 1;
+  let x: f64 = 1;
+  let a: i8 = 1;
+  let b: u64 = 2;
+  let d: char = "x";
+  let e: cstring = s;
+  let f: ptr = p;
+  const options: pg.ConnectOptions = {};
   const y = x > 0 ? "pos" : "neg";
   let arr = [1, 2, 3];
   let obj = { a: 1, b, "c": 3, ...other };
   let { a: aa, b = 2, ...rest } = obj;
+  let { alpha, beta: gamma } = obj;
   let [first, , third] = arr;
-  let f = (p: number): number => p * 2;
+  let fnValue = (p: f64): f64 => p * 2;
   let g = p => p + 1;
-  let h = fn named(q: number): number {
+  let h = fn named(q: f64): f64 {
     return q;
   };
   let t = `value ${x} end`;
   let re = /ab+c/gi;
   let n = new Base();
-  let m = new ns.Base<number>();
+  let m = new ns.Base<f64>();
   let v = obj?.a;
   let w = obj?.["a"];
   let z = obj?.();
   let call = add(1, 2);
   let meth = obj.method(1);
   let opt = obj?.method(1);
-  let gen = add<number>(1, 2);
+  let gen = add<f64>(1, 2);
   let imp = import("mod");
-  let cast = x as number;
-  let inst = obj instanceof Base;
+  let cast = x as f64;
+  let isBase = obj is Base;
+  let kindOf = kind x;
   let inside = "a" in obj;
   let del = delete obj.a;
-  let typ = typeof x;
   let borrow = &mut x;
   let neg = -x;
   let not = !x;
   let inc = x++;
   let dec = --x;
+
+  unsafe {
+    let c = cos(0.0);
+    println(c);
+  }
 
   outer: for (let i = 0; i < 10; i++) {
     if (i == 2) {

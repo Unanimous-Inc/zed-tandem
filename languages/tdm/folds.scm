@@ -12,6 +12,7 @@
 (array_pattern) @fold
 (arguments) @fold
 (parameters) @fold
+(extern_parameters) @fold
 (interface_parameters) @fold
 (function_type_parameters) @fold
 (type_parameters) @fold
