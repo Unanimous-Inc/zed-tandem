@@ -5,11 +5,19 @@ const ENV_OVERRIDE: &str = "TANDEM_LSP";
 const COMPILER_NAME: &str = "tandem";
 const COMPILER_ENV: &str = "TANDEM_BIN";
 
+/// The commit of Unanimous-Inc/tandem.nvim whose `bin/tdm-lsp.mjs` the
+/// extension downloads when no `tdm-lsp` is on PATH. Pinned to a commit so the
+/// server cannot change under an installed extension; bump it together with
+/// the README.
+const TANDEM_NVIM_REV: &str = "1019a4ef3b1b8c142be1716659a369a11da52739";
+
 /// Tandem's language server is `tdm-lsp`, a small stdio server that asks the
 /// compiler for its diagnostics (`tandem check`, `tandem lint`) and its layout
 /// (`tandem fmt`). It ships with Unanimous-Inc/tandem.nvim's `bin/`, which
 /// scripts/install.fish links into ~/.local/bin, so the extension looks for it
-/// on PATH and lets `TANDEM_LSP` name a copy somewhere else.
+/// on PATH and lets `TANDEM_LSP` name a copy somewhere else. When neither
+/// finds one, it downloads `bin/tdm-lsp.mjs` from tandem.nvim at the pinned
+/// commit into its working directory and runs it with Node.
 struct TandemExtension;
 
 impl zed::Extension for TandemExtension {
@@ -64,6 +72,18 @@ fn server_env(
         }
     }
     env
+}
+
+/// Where the provisioned server script comes from: `bin/tdm-lsp.mjs` at the
+/// pinned tandem.nvim commit, read from the repository's raw content host.
+fn server_url(rev: &str) -> String {
+    format!("https://raw.githubusercontent.com/Unanimous-Inc/tandem.nvim/{rev}/bin/tdm-lsp.mjs")
+}
+
+/// The name the downloaded script is kept under in the extension's working
+/// directory. The short commit keeps a bumped pin from reusing an older file.
+fn server_file(rev: &str) -> String {
+    format!("tdm-lsp-{}.mjs", &rev[..7.min(rev.len())])
 }
 
 fn env_value<'a>(env: &'a [(String, String)], name: &str) -> Option<&'a str> {
@@ -173,6 +193,33 @@ mod tests {
     fn server_env_leaves_tandem_bin_unset_without_a_compiler() {
         let result = server_env(&env(&[("PATH", "/usr/bin")]), |_| None);
         assert_eq!(env_value(&result, "TANDEM_BIN"), None);
+    }
+
+    #[test]
+    fn the_server_pin_is_a_full_commit_sha() {
+        assert_eq!(TANDEM_NVIM_REV.len(), 40);
+        assert!(
+            TANDEM_NVIM_REV.chars().all(|c| c.is_ascii_hexdigit()),
+            "{TANDEM_NVIM_REV}"
+        );
+    }
+
+    #[test]
+    fn server_url_reads_the_pinned_commit_from_tandem_nvim() {
+        let url = server_url(TANDEM_NVIM_REV);
+        assert_eq!(
+            url,
+            format!(
+                "https://raw.githubusercontent.com/Unanimous-Inc/tandem.nvim/{TANDEM_NVIM_REV}/bin/tdm-lsp.mjs"
+            )
+        );
+    }
+
+    #[test]
+    fn server_file_is_named_after_the_pinned_commit() {
+        let file = server_file(TANDEM_NVIM_REV);
+        assert_eq!(file, format!("tdm-lsp-{}.mjs", &TANDEM_NVIM_REV[..7]));
+        assert!(file.ends_with(".mjs"), "{file}");
     }
 }
 
