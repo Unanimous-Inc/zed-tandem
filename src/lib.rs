@@ -21,6 +21,12 @@ const TANDEM_NVIM_REV: &str = "1019a4ef3b1b8c142be1716659a369a11da52739";
 /// truncated file cannot run as the server.
 const TANDEM_NVIM_SHA256: &str = "b270a1f1035d75fcc22d1102332fd26cb71f1e7ad8d2a6d33b9e2a8babbdd0aa";
 
+/// The Tandem compiler release the extension's grammar, queries and pinned
+/// `tdm-lsp` are documented against. The provisioned server parses `tandem
+/// check`, `tandem lint` and `tandem fmt` output, so a compiler from another
+/// release is refused with both versions named.
+const TANDEM_VERSION: &str = "4.13.0";
+
 /// The pinned server: the tandem.nvim commit and the SHA-256 of its
 /// `bin/tdm-lsp.mjs`. Both are checked before the script runs.
 struct ServerPin<'a> {
@@ -60,6 +66,7 @@ impl zed::Extension for TandemExtension {
             return Ok(settings.command(command, Vec::new(), env));
         }
 
+        check_compiler_version(&mut ZedVersionHost, &env)?;
         let script = provision_server(&mut ZedHost { language_server_id }, &SERVER_PIN)?;
         let node = node_for_script(zed::node_binary_path().ok(), |name| worktree.which(name))
             .ok_or_else(no_node_message)?;
@@ -131,6 +138,96 @@ fn downloaded_command(
         args: vec![script],
         env,
     })
+}
+
+/// Reads the compiler version from `tandem --version`, which prints
+/// `tandem 4.13.0`. Accepts a leading `v` and a pre-release or build suffix;
+/// returns the version token.
+fn parse_compiler_version(output: &str) -> Option<&str> {
+    for line in output.lines() {
+        for token in line.split_whitespace() {
+            let version = token.strip_prefix('v').unwrap_or(token);
+            if is_release_version(version) {
+                return Some(version);
+            }
+        }
+    }
+    None
+}
+
+/// Whether a token is `major.minor.patch` with an optional `-suffix` or
+/// `+suffix`.
+fn is_release_version(token: &str) -> bool {
+    let core = token
+        .split(|c| c == '-' || c == '+')
+        .next()
+        .unwrap_or(token);
+    let mut parts = core.split('.');
+    let (Some(major), Some(minor), Some(patch), None) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
+        return false;
+    };
+    [major, minor, patch]
+        .iter()
+        .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()))
+}
+
+/// The host operation the compiler version check needs, so the rule can be
+/// tested without a running Zed.
+trait VersionHost {
+    fn compiler_version(&mut self, compiler: &str) -> Result<String, String>;
+}
+
+/// The real host: runs `<compiler> --version` through the extension API.
+struct ZedVersionHost;
+
+impl VersionHost for ZedVersionHost {
+    fn compiler_version(&mut self, compiler: &str) -> Result<String, String> {
+        let output = zed::process::Command::new(compiler)
+            .arg("--version")
+            .output()
+            .map_err(|error| format!("cannot run `{compiler} --version`: {error}"))?;
+        let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        if output.status != Some(0) {
+            let detail = if stderr.is_empty() { stdout } else { stderr };
+            return Err(format!(
+                "`{compiler} --version` failed (status {:?}): {detail}",
+                output.status
+            ));
+        }
+        Ok(if stdout.is_empty() { stderr } else { stdout })
+    }
+}
+
+/// Refuses a compiler whose reported version is not the Tandem release the
+/// provisioned server was written for. The compiler is the one `server_env`
+/// resolved: `TANDEM_BIN` from the shell environment, otherwise `tandem` on
+/// the worktree's PATH. When no compiler is found the check is skipped,
+/// because `tdm-lsp` has its own fallback locations.
+fn check_compiler_version(
+    host: &mut impl VersionHost,
+    env: &[(String, String)],
+) -> Result<(), String> {
+    let Some(compiler) = env_value(env, COMPILER_ENV) else {
+        return Ok(());
+    };
+    let output = host.compiler_version(compiler)?;
+    let Some(found) = parse_compiler_version(&output) else {
+        return Err(format!(
+            "cannot read the Tandem compiler version from `{compiler} --version` (got {output:?}); \
+             the extension's tdm-lsp is provisioned for Tandem {TANDEM_VERSION}"
+        ));
+    };
+    if found != TANDEM_VERSION {
+        return Err(format!(
+            "Tandem {found} is not the compiler this extension's tdm-lsp was provisioned for \
+             (Tandem {TANDEM_VERSION}): install Tandem {TANDEM_VERSION}, or install tdm-lsp \
+             yourself and put it on PATH or set {ENV_OVERRIDE} so the extension uses your server"
+        ));
+    }
+    Ok(())
 }
 
 /// The environment handed to the server: the worktree's shell environment,
@@ -475,6 +572,115 @@ mod tests {
         )
         .unwrap();
         assert_eq!(command.args, vec!["/work/tandem/tdm-lsp-1019a4e.mjs"]);
+    }
+
+    #[test]
+    fn the_pinned_compiler_version_is_a_release() {
+        assert!(is_release_version(TANDEM_VERSION), "{TANDEM_VERSION}");
+    }
+
+    #[test]
+    fn parse_compiler_version_reads_tandem_version() {
+        assert_eq!(parse_compiler_version("tandem 4.13.0\n"), Some("4.13.0"));
+    }
+
+    #[test]
+    fn parse_compiler_version_accepts_a_v_prefix_and_capital() {
+        assert_eq!(parse_compiler_version("Tandem v4.13.0"), Some("4.13.0"));
+    }
+
+    #[test]
+    fn parse_compiler_version_keeps_a_prerelease_suffix() {
+        assert_eq!(
+            parse_compiler_version("tandem 4.13.0-rc1"),
+            Some("4.13.0-rc1")
+        );
+    }
+
+    #[test]
+    fn parse_compiler_version_rejects_non_versions() {
+        assert_eq!(parse_compiler_version(""), None);
+        assert_eq!(parse_compiler_version("tandem"), None);
+        assert_eq!(parse_compiler_version("tandem 4.13"), None);
+        assert_eq!(parse_compiler_version("tandem 4.13.0.1"), None);
+    }
+
+    struct FakeVersionHost {
+        output: Result<String, String>,
+        compilers: Vec<String>,
+    }
+
+    impl FakeVersionHost {
+        fn new(output: Result<&str, &str>) -> Self {
+            FakeVersionHost {
+                output: output.map(str::to_string).map_err(str::to_string),
+                compilers: Vec::new(),
+            }
+        }
+    }
+
+    impl VersionHost for FakeVersionHost {
+        fn compiler_version(&mut self, compiler: &str) -> Result<String, String> {
+            self.compilers.push(compiler.to_string());
+            self.output.clone()
+        }
+    }
+
+    #[test]
+    fn check_compiler_version_accepts_the_pinned_release() {
+        let mut host = FakeVersionHost::new(Ok("tandem 4.13.0\n"));
+        let env = env(&[("TANDEM_BIN", "/opt/tandem/bin/tandem")]);
+        assert_eq!(check_compiler_version(&mut host, &env), Ok(()));
+        assert_eq!(host.compilers, vec!["/opt/tandem/bin/tandem"]);
+    }
+
+    #[test]
+    fn check_compiler_version_refuses_a_newer_release() {
+        let mut host = FakeVersionHost::new(Ok("tandem 4.14.0\n"));
+        let env = env(&[("TANDEM_BIN", "/opt/tandem/bin/tandem")]);
+        let error = check_compiler_version(&mut host, &env).unwrap_err();
+        assert!(error.contains("4.14.0"), "{error}");
+        assert!(error.contains("4.13.0"), "{error}");
+        assert!(error.contains("TANDEM_LSP"), "{error}");
+        assert!(error.contains("PATH"), "{error}");
+    }
+
+    #[test]
+    fn check_compiler_version_refuses_an_older_release() {
+        let mut host = FakeVersionHost::new(Ok("tandem 4.12.0\n"));
+        let env = env(&[("TANDEM_BIN", "/opt/tandem/bin/tandem")]);
+        let error = check_compiler_version(&mut host, &env).unwrap_err();
+        assert!(error.contains("4.12.0"), "{error}");
+        assert!(error.contains("4.13.0"), "{error}");
+    }
+
+    #[test]
+    fn check_compiler_version_skips_without_a_compiler() {
+        let mut host = FakeVersionHost::new(Ok("tandem 4.14.0\n"));
+        assert_eq!(check_compiler_version(&mut host, &[]), Ok(()));
+        assert!(host.compilers.is_empty());
+    }
+
+    #[test]
+    fn check_compiler_version_reports_a_failed_command() {
+        let mut host =
+            FakeVersionHost::new(Err("cannot run `/opt/tandem --version`: permission denied"));
+        let env = env(&[("TANDEM_BIN", "/opt/tandem")]);
+        let error = check_compiler_version(&mut host, &env).unwrap_err();
+        assert!(error.contains("/opt/tandem"), "{error}");
+        assert!(error.contains("permission denied"), "{error}");
+    }
+
+    #[test]
+    fn check_compiler_version_reports_unreadable_output() {
+        let mut host = FakeVersionHost::new(Ok("tandem (development build)"));
+        let env = env(&[("TANDEM_BIN", "/opt/tandem")]);
+        let error = check_compiler_version(&mut host, &env).unwrap_err();
+        assert!(
+            error.contains("cannot read the Tandem compiler version"),
+            "{error}"
+        );
+        assert!(error.contains("4.13.0"), "{error}");
     }
 
     #[test]

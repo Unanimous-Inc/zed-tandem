@@ -13,7 +13,7 @@ extension. The language is Tandem,
 **Docs status:** documents the extension against Tandem 4.13.0,
 tandem-treesitter at `6f6f509` (the commit `extension.toml` pins) and
 tandem.nvim at `1019a4e` (the commit `src/lib.rs` pins for provisioning),
-checked at `6f069cd`.
+checked at `a1e180e`.
 
 ## Install
 
@@ -55,6 +55,16 @@ The extension finds the server in this order:
    `node` on `PATH`). The first start needs network access; a download that
    does not match the digest is refused and removed, and the log names both
    digests.
+
+The provisioned `tdm-lsp` is pinned to tandem.nvim `1019a4e`, which was written
+for Tandem 4.13.0. When the extension uses the downloaded copy it runs
+`tandem --version` (the compiler from `TANDEM_BIN`, or `tandem` on the
+worktree's `PATH`) and refuses a compiler that reports a different release,
+naming both versions. Install Tandem 4.13.0, or install `tdm-lsp` yourself and
+put it on `PATH` or set `TANDEM_LSP` so the extension uses your server and skips
+the check. If no compiler is found the check is skipped and `tdm-lsp`'s own
+fallback locations are used. The check runs through Zed's `process:exec`
+capability for `<compiler> --version`, which `extension.toml` declares.
 
 To install the server yourself instead, tandem.nvim's `scripts/install.fish`
 links `tdm-lsp` and `tdm-fmt` into `~/.local/bin`:
@@ -214,13 +224,16 @@ examples and benchmarks. Open the tandem checkout in Zed and run the
   provisioning rules in `src/lib.rs` and `src/settings.rs`, including the
   download, checksum and cache rules against a fake host, the `lsp.tdm-lsp`
   binary, arguments, environment, initialization options and settings rules,
-  the refusal of `binary.arguments` with the downloaded server, and the
-  SHA-256 vectors in `src/sha256.rs`.
+  the refusal of `binary.arguments` with the downloaded server, the compiler
+  version parser and the refusal of a compiler that is not Tandem 4.13.0, and
+  the SHA-256 vectors in `src/sha256.rs`.
 - `cargo build --locked --target wasm32-wasip2 --release` — the target Zed
   compiles extensions with.
 - `scripts/check_manifest.py` — the manifest, lockfile, language config,
   snippets registration, the workflow pins, the pinned server digest, the
-  CHANGELOG version and the claims in this README.
+  `TANDEM_VERSION` pin against the README and the workflow tag, the
+  `process:exec` capability for the version check, the CHANGELOG version and
+  the claims in this README.
 - `scripts/check_queries.py` — every query compiles against the grammar commit
   `extension.toml` pins, `tests/sample.tdm` parses cleanly, and the 4.13 and
   6f6f509 nodes are captured by the text and the line they land on. Needs the
@@ -249,10 +262,10 @@ the gates.
 
 | File | Does |
 |---|---|
-| `extension.toml` | the manifest, the grammar pinned to a commit, the snippets file and the `tdm-lsp` language server |
+| `extension.toml` | the manifest, the grammar pinned to a commit, the snippets file, the `tdm-lsp` language server and the `process:exec` capability for the compiler version check |
 | `Cargo.toml` | the Rust crate that builds the language-server adapter |
 | `Cargo.lock` | the pinned dependency tree for the wasm build |
-| `src/lib.rs` | finds `tdm-lsp` through `lsp.tdm-lsp.binary.path`, `TANDEM_LSP` or `PATH`, downloads it from tandem.nvim at the pinned commit when none finds one, launches it with the worktree's shell environment and `TANDEM_BIN`, refuses `binary.arguments` with the downloaded copy, and forwards `lsp.tdm-lsp.initialization_options` and `settings` |
+| `src/lib.rs` | finds `tdm-lsp` through `lsp.tdm-lsp.binary.path`, `TANDEM_LSP` or `PATH`, downloads it from tandem.nvim at the pinned commit when none finds one, checks the compiler's `--version` against the pinned Tandem release, launches it with the worktree's shell environment and `TANDEM_BIN`, refuses `binary.arguments` with the downloaded copy, and forwards `lsp.tdm-lsp.initialization_options` and `settings` |
 | `src/settings.rs` | reads Zed's `lsp.tdm-lsp` settings: the binary override, the arguments that conflict with the downloaded server, and the JSON forwarded to the server |
 | `src/sha256.rs` | the SHA-256 the downloaded server is checked against, tested against the standard vectors |
 | `languages/tdm/config.toml` | name, `.tdm` suffix, `// ` and `/* */` comments, brackets, two-space indent |

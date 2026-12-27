@@ -1,6 +1,6 @@
 id = "tandem"
 name = "Tandem"
-version = "0.8.0"
+version = "0.9.0"
 schema_version = 1
 authors = ["Unanimous Inc"]
 description = "Tandem (.tdm): syntax highlighting, brackets, folds, indentation and outline, plus the canonical formatter."
@@ -22,3 +22,12 @@ rev = "6f6f5096444a7ae74a334cb9d7652191b3a69f13"
 [language_servers.tdm-lsp]
 name = "Tandem LSP"
 languages = ["Tandem"]
+
+# The extension runs `<compiler> --version` to check the compiler against the
+# Tandem release its provisioned server targets. The compiler path can be
+# `TANDEM_BIN` or any `tandem` on the worktree's PATH, so the command is a
+# wildcard and the argument is fixed to `--version`.
+[[capabilities]]
+kind = "process:exec"
+command = "*"
+args = ["--version"]
