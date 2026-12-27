@@ -172,6 +172,63 @@ fn is_release_version(token: &str) -> bool {
         .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()))
 }
 
+/// The host operation the compiler version check needs, so the rule can be
+/// tested without a running Zed.
+trait VersionHost {
+    fn compiler_version(&mut self, compiler: &str) -> Result<String, String>;
+}
+
+/// The real host: runs `<compiler> --version` through the extension API.
+struct ZedVersionHost;
+
+impl VersionHost for ZedVersionHost {
+    fn compiler_version(&mut self, compiler: &str) -> Result<String, String> {
+        let output = zed::process::Command::new(compiler)
+            .arg("--version")
+            .output()
+            .map_err(|error| format!("cannot run `{compiler} --version`: {error}"))?;
+        let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        if output.status != Some(0) {
+            let detail = if stderr.is_empty() { stdout } else { stderr };
+            return Err(format!(
+                "`{compiler} --version` failed (status {:?}): {detail}",
+                output.status
+            ));
+        }
+        Ok(if stdout.is_empty() { stderr } else { stdout })
+    }
+}
+
+/// Refuses a compiler whose reported version is not the Tandem release the
+/// provisioned server was written for. The compiler is the one `server_env`
+/// resolved: `TANDEM_BIN` from the shell environment, otherwise `tandem` on
+/// the worktree's PATH. When no compiler is found the check is skipped,
+/// because `tdm-lsp` has its own fallback locations.
+fn check_compiler_version(
+    host: &mut impl VersionHost,
+    env: &[(String, String)],
+) -> Result<(), String> {
+    let Some(compiler) = env_value(env, COMPILER_ENV) else {
+        return Ok(());
+    };
+    let output = host.compiler_version(compiler)?;
+    let Some(found) = parse_compiler_version(&output) else {
+        return Err(format!(
+            "cannot read the Tandem compiler version from `{compiler} --version` (got {output:?}); \
+             the extension's tdm-lsp is provisioned for Tandem {TANDEM_VERSION}"
+        ));
+    };
+    if found != TANDEM_VERSION {
+        return Err(format!(
+            "Tandem {found} is not the compiler this extension's tdm-lsp was provisioned for \
+             (Tandem {TANDEM_VERSION}): install Tandem {TANDEM_VERSION}, or install tdm-lsp \
+             yourself and put it on PATH or set {ENV_OVERRIDE} so the extension uses your server"
+        ));
+    }
+    Ok(())
+}
+
 /// The environment handed to the server: the worktree's shell environment,
 /// which is where the user's PATH lives (Zed spawns language servers without
 /// it), plus `TANDEM_BIN` when `tandem` is on that PATH and the user has not
