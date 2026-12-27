@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.19.0
+
+- `tdm-lsp` now answers `textDocument/documentLink` for import statements: each
+  import source string links to the imported file, resolving a missing `.tdm`
+  extension and a directory `index.tdm`; several names imported from one
+  statement share one link, an import whose target cannot be found keeps its
+  range and tooltip without a target, a file with no imports returns an empty
+  list and a missing file returns nothing; Zed queries and displays document
+  links by default (`lsp_document_links` is `true`), shows the tooltip on hover
+  and opens the target on cmd-click (ctrl-click on Linux)
+- the provisioned server moves to tandem.nvim `bad170e`, which adds
+  `documentLinkProvider`; `TANDEM_NVIM_REV`, `TANDEM_NVIM_SHA256`, the CI
+  workflow and the README name the new commit
+- `scripts/lsp_smoke.py` checks `documentLinkProvider` and document links for
+  a named import, every import statement in order, a missing target, a shared
+  source, an extensionless import, a directory index and a single-quoted
+  import, and an empty list for a file with no imports and nothing for a
+  missing file; `scripts/check_manifest.py` checks the smoke test exercises
+  `textDocument/documentLink` and `documentLinkProvider` and the README names
+  document links
+- `scripts/grammar.py` passes `stdin=subprocess.DEVNULL` to `tree-sitter
+  query`, so the compile-only query check no longer blocks waiting on stdin
+  when the gate runs from a terminal
+
 ## 0.18.0
 
 - `tdm-lsp` now answers `textDocument/completion` with the declarations in
