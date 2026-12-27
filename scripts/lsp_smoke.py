@@ -197,6 +197,13 @@ INLAY_NESTED_SOURCE = (
     'fn outer(a: number, b: number): number { return a + b; }\n'
     'const value = outer(inner(1, 2), 3);\n'
 )
+INLAY_IMPORTED_SOURCE = (
+    'export fn area(r: number, scale: number): number { return r * scale; }\n'
+)
+INLAY_IMPORTING_SOURCE = (
+    'import { area } from "./lib/inlay_geometry.tdm";\n'
+    'println(area(2, 3));\n'
+)
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -463,6 +470,8 @@ def main() -> int:
         inlay_file = root / "inlay.tdm"
         inlay_same_name_file = root / "inlay_same_name.tdm"
         inlay_nested_file = root / "inlay_nested.tdm"
+        inlay_geometry = root / "lib" / "inlay_geometry.tdm"
+        inlay_importing_file = root / "inlay_importing.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -488,6 +497,8 @@ def main() -> int:
         inlay_file.write_text(INLAY_SOURCE)
         inlay_same_name_file.write_text(INLAY_SAME_NAME_SOURCE)
         inlay_nested_file.write_text(INLAY_NESTED_SOURCE)
+        inlay_geometry.write_text(INLAY_IMPORTED_SOURCE)
+        inlay_importing_file.write_text(INLAY_IMPORTING_SOURCE)
 
         client = Client(lsp)
         try:
@@ -1269,6 +1280,25 @@ def main() -> int:
                 errors.append(
                     "inlay hints on the nested calls did not show the parameter names: "
                     f"{nested_hints}"
+                )
+
+            inlay_importing_uri = inlay_importing_file.as_uri()
+            open_document(
+                client, inlay_importing_uri, INLAY_IMPORTING_SOURCE
+            )
+            imported_hints = inlay_hints(
+                client, 46, inlay_importing_uri, FULL_RANGE
+            ).get("result")
+            expected_imported = [
+                ({"line": 1, "character": 13}, "r:"),
+                ({"line": 1, "character": 16}, "scale:"),
+            ]
+            if not imported_hints or [
+                (hint.get("position"), hint.get("label")) for hint in imported_hints
+            ] != expected_imported:
+                errors.append(
+                    "inlay hints on the imported function did not show the parameter "
+                    f"names: {imported_hints}"
                 )
         except TimeoutError as error:
             errors.append(str(error))
