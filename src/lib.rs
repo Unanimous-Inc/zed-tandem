@@ -28,16 +28,26 @@ impl zed::Extension for TandemExtension {
 
     fn language_server_command(
         &mut self,
-        _language_server_id: &LanguageServerId,
+        language_server_id: &LanguageServerId,
         worktree: &Worktree,
     ) -> Result<zed::Command> {
         let shell_env = worktree.shell_env();
-        let command = resolve_command(&shell_env, |name| worktree.which(name))?;
         let env = server_env(&shell_env, |name| worktree.which(name));
 
+        if let Ok(command) = resolve_command(&shell_env, |name| worktree.which(name)) {
+            return Ok(zed::Command {
+                command,
+                args: Vec::new(),
+                env,
+            });
+        }
+
+        let script = provision_server(language_server_id)?;
+        let node = node_for_script(zed::node_binary_path().ok(), |name| worktree.which(name))
+            .ok_or_else(no_node_message)?;
         Ok(zed::Command {
-            command,
-            args: Vec::new(),
+            command: node,
+            args: vec![script],
             env,
         })
     }
@@ -85,6 +95,48 @@ fn server_url(rev: &str) -> String {
 /// directory. The short commit keeps a bumped pin from reusing an older file.
 fn server_file(rev: &str) -> String {
     format!("tdm-lsp-{}.mjs", &rev[..7.min(rev.len())])
+}
+
+/// Downloads `bin/tdm-lsp.mjs` from tandem.nvim at the pinned commit into the
+/// extension's working directory and returns its absolute path. The file is
+/// kept between runs, so the download happens once per pinned commit, and it
+/// is moved into place only after the whole script arrived, so a failed
+/// download is retried on the next start instead of leaving a broken server.
+fn provision_server(language_server_id: &LanguageServerId) -> Result<String, String> {
+    let file = server_file(TANDEM_NVIM_REV);
+    if !std::fs::metadata(&file).is_ok_and(|stat| stat.is_file()) {
+        zed::set_language_server_installation_status(
+            language_server_id,
+            &zed::LanguageServerInstallationStatus::Downloading,
+        );
+        let url = server_url(TANDEM_NVIM_REV);
+        let partial = format!("{file}.download");
+        let downloaded = zed::download_file(&url, &partial, zed::DownloadedFileType::Uncompressed)
+            .and_then(|()| {
+                std::fs::rename(&partial, &file).map_err(|error| {
+                    format!("cannot move the downloaded server into place: {error}")
+                })
+            });
+        if let Err(error) = downloaded {
+            zed::set_language_server_installation_status(
+                language_server_id,
+                &zed::LanguageServerInstallationStatus::Failed(error.clone()),
+            );
+            return Err(format!(
+                "{BINARY_NAME} is not on PATH and downloading it from Unanimous-Inc/tandem.nvim \
+                 failed ({error}): {}",
+                install_hint()
+            ));
+        }
+        zed::set_language_server_installation_status(
+            language_server_id,
+            &zed::LanguageServerInstallationStatus::None,
+        );
+    }
+
+    let work_dir = std::env::current_dir()
+        .map_err(|error| format!("cannot locate the extension's working directory: {error}"))?;
+    Ok(work_dir.join(&file).to_string_lossy().into_owned())
 }
 
 fn env_value<'a>(env: &'a [(String, String)], name: &str) -> Option<&'a str> {
