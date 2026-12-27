@@ -179,6 +179,14 @@ NON_FUNCTION_SIGNATURE_SOURCE = (
     '  value(1);\n'
     '}\n'
 )
+FULL_RANGE = {
+    "start": {"line": 0, "character": 0},
+    "end": {"line": 100, "character": 0},
+}
+INLAY_SOURCE = (
+    'fn add(a: number, b: number): number { return a + b; }\n'
+    'const value = add(1, 2);\n'
+)
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -386,6 +394,20 @@ def signature_help(
     return client.wait_for(lambda m: m.get("id") == request_id)
 
 
+def inlay_hints(client: Client, request_id: int, uri: str, range: dict) -> dict:
+    client.send(
+        {
+            "id": request_id,
+            "method": "textDocument/inlayHint",
+            "params": {
+                "textDocument": {"uri": uri},
+                "range": range,
+            },
+        }
+    )
+    return client.wait_for(lambda m: m.get("id") == request_id)
+
+
 def apply_edit(text: str, edit: dict) -> str:
     lines = text.split("\n")
     start = edit["range"]["start"]
@@ -428,6 +450,7 @@ def main() -> int:
         no_parameters_signature_file = root / "no_parameters_signature.tdm"
         unknown_callee_file = root / "unknown_callee.tdm"
         non_function_file = root / "non_function.tdm"
+        inlay_file = root / "inlay.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -450,6 +473,7 @@ def main() -> int:
         no_parameters_signature_file.write_text(NO_PARAMETERS_SIGNATURE_SOURCE)
         unknown_callee_file.write_text(UNKNOWN_CALLEE_SIGNATURE_SOURCE)
         non_function_file.write_text(NON_FUNCTION_SIGNATURE_SOURCE)
+        inlay_file.write_text(INLAY_SOURCE)
 
         client = Client(lsp)
         try:
@@ -1175,6 +1199,26 @@ def main() -> int:
                 errors.append(
                     "signature help on a non-function callee returned "
                     f"{non_function_signature}"
+                )
+
+            inlay_uri = inlay_file.as_uri()
+            open_document(client, inlay_uri, INLAY_SOURCE)
+            local_hints = inlay_hints(client, 43, inlay_uri, FULL_RANGE).get(
+                "result"
+            )
+            if (
+                not local_hints
+                or len(local_hints) != 2
+                or local_hints[0].get("position") != {"line": 1, "character": 18}
+                or local_hints[0].get("label") != "a:"
+                or local_hints[0].get("kind") != 2
+                or local_hints[1].get("position") != {"line": 1, "character": 21}
+                or local_hints[1].get("label") != "b:"
+                or local_hints[1].get("kind") != 2
+            ):
+                errors.append(
+                    "inlay hints on the local call did not show the parameter names: "
+                    f"{local_hints}"
                 )
         except TimeoutError as error:
             errors.append(str(error))
