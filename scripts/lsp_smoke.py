@@ -250,6 +250,28 @@ def definition(client: Client, request_id: int, uri: str, line: int, character: 
     return client.wait_for(lambda m: m.get("id") == request_id)
 
 
+def references(
+    client: Client,
+    request_id: int,
+    uri: str,
+    line: int,
+    character: int,
+    include_declaration: bool = True,
+) -> dict:
+    client.send(
+        {
+            "id": request_id,
+            "method": "textDocument/references",
+            "params": {
+                "textDocument": {"uri": uri},
+                "position": {"line": line, "character": character},
+                "context": {"includeDeclaration": include_declaration},
+            },
+        }
+    )
+    return client.wait_for(lambda m: m.get("id") == request_id)
+
+
 def apply_edit(text: str, edit: dict) -> str:
     lines = text.split("\n")
     start = edit["range"]["start"]
@@ -568,6 +590,35 @@ def main() -> int:
             unknown_definition = definition(client, 17, hover_uri, 5, 9).get("result")
             if unknown_definition is not None:
                 errors.append(f"definition on an unknown name returned {unknown_definition}")
+
+            local_references = references(client, 20, hover_uri, 2, 9).get("result")
+            if (
+                not local_references
+                or len(local_references) != 2
+                or local_references[0].get("uri") != hover_uri
+                or local_references[0].get("range", {}).get("start")
+                != {"line": 1, "character": 8}
+                or local_references[1].get("uri") != hover_uri
+                or local_references[1].get("range", {}).get("start")
+                != {"line": 2, "character": 9}
+            ):
+                errors.append(
+                    "references on the local binding did not return the declaration and use: "
+                    f"{local_references}"
+                )
+            local_uses = references(
+                client, 21, hover_uri, 2, 9, include_declaration=False
+            ).get("result")
+            if (
+                not local_uses
+                or len(local_uses) != 1
+                or local_uses[0].get("uri") != hover_uri
+                or local_uses[0].get("range", {}).get("start") != {"line": 2, "character": 9}
+            ):
+                errors.append(
+                    "references on the local binding without the declaration did not return "
+                    f"only the use: {local_uses}"
+                )
 
             importing_uri = importing.as_uri()
             open_document(client, importing_uri, IMPORTING_SOURCE)
