@@ -117,6 +117,34 @@ the default export, and the hover names the file it came from. Run the
 for hover and **`editor: go to definition`** (`f12` on both) for definition;
 both do nothing for a name with no declaration.
 
+`tdm-lsp` also answers references. Run the **`editor: find all references`**
+action (`alt-shift-f12` on both macOS and Linux) with the cursor on a name to
+list its declaration and every use — a local binding, a function parameter, a
+function or a constant — in the current file and in the files that import it.
+A name with no declaration returns nothing.
+
+`tdm-lsp` also answers `textDocument/documentSymbol` with the file's
+functions, classes, interfaces, enums, type aliases, `extern` functions and
+`let`/`const` bindings, each with its declaration range and the name's
+selection range, and a function's parameters as children. Zed's outline and
+breadcrumbs use the tree-sitter outline query by default; to use the server's
+symbols instead, set `document_symbols` to `"on"` in `settings.json` (the
+`zed: open settings` action opens the file), either globally or for Tandem:
+
+```json
+{
+  "languages": {
+    "Tandem": {
+      "document_symbols": "on"
+    }
+  }
+}
+```
+
+The outline is the **`outline: toggle`** action (`cmd-shift-o` on macOS,
+`ctrl-shift-o` on Linux); the outline panel is **`outline panel: toggle
+focus`** (`cmd-shift-b` on macOS, `ctrl-shift-b` on Linux).
+
 ## Settings
 
 The extension honors Zed's `lsp.tdm-lsp` settings (`zed: open settings` opens
