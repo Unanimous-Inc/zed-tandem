@@ -229,6 +229,12 @@ INLAY_NON_FUNCTION_SOURCE = (
     '  value(1);\n'
     '}\n'
 )
+RENAME_SOURCE = (
+    'fn add(a: number, b: number): number { return a + b; }\n'
+    'const value = add(1, 2);\n'
+    'println(value);\n'
+)
+RENAME_UNKNOWN_SOURCE = 'fn main(): void { println(missing); }\n'
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -450,6 +456,44 @@ def inlay_hints(client: Client, request_id: int, uri: str, range: dict) -> dict:
     return client.wait_for(lambda m: m.get("id") == request_id)
 
 
+def prepare_rename(
+    client: Client, request_id: int, uri: str, line: int, character: int
+) -> dict:
+    client.send(
+        {
+            "id": request_id,
+            "method": "textDocument/prepareRename",
+            "params": {
+                "textDocument": {"uri": uri},
+                "position": {"line": line, "character": character},
+            },
+        }
+    )
+    return client.wait_for(lambda m: m.get("id") == request_id)
+
+
+def rename(
+    client: Client,
+    request_id: int,
+    uri: str,
+    line: int,
+    character: int,
+    new_name: str,
+) -> dict:
+    client.send(
+        {
+            "id": request_id,
+            "method": "textDocument/rename",
+            "params": {
+                "textDocument": {"uri": uri},
+                "position": {"line": line, "character": character},
+                "newName": new_name,
+            },
+        }
+    )
+    return client.wait_for(lambda m: m.get("id") == request_id)
+
+
 def apply_edit(text: str, edit: dict) -> str:
     lines = text.split("\n")
     start = edit["range"]["start"]
@@ -501,6 +545,8 @@ def main() -> int:
         inlay_declaration_file = root / "inlay_declaration.tdm"
         inlay_unknown_file = root / "inlay_unknown.tdm"
         inlay_non_function_file = root / "inlay_non_function.tdm"
+        rename_file = root / "rename.tdm"
+        rename_unknown_file = root / "rename_unknown.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -532,6 +578,8 @@ def main() -> int:
         inlay_declaration_file.write_text(INLAY_DECLARATION_SOURCE)
         inlay_unknown_file.write_text(INLAY_UNKNOWN_SOURCE)
         inlay_non_function_file.write_text(INLAY_NON_FUNCTION_SOURCE)
+        rename_file.write_text(RENAME_SOURCE)
+        rename_unknown_file.write_text(RENAME_UNKNOWN_SOURCE)
 
         client = Client(lsp)
         try:
@@ -1412,6 +1460,31 @@ def main() -> int:
                 errors.append(
                     "inlay hints were not filtered to the requested range: "
                     f"{range_hints}"
+                )
+
+            rename_uri = rename_file.as_uri()
+            open_document(client, rename_uri, RENAME_SOURCE)
+            prepared = prepare_rename(client, 52, rename_uri, 1, 6).get("result")
+            if (
+                not prepared
+                or prepared.get("placeholder") != "value"
+                or prepared.get("range", {}).get("start")
+                != {"line": 1, "character": 6}
+                or prepared.get("range", {}).get("end")
+                != {"line": 1, "character": 11}
+            ):
+                errors.append(
+                    "prepareRename on the local binding did not return its range and "
+                    f"placeholder: {prepared}"
+                )
+            rename_unknown_uri = rename_unknown_file.as_uri()
+            open_document(client, rename_unknown_uri, RENAME_UNKNOWN_SOURCE)
+            unknown_prepared = prepare_rename(
+                client, 53, rename_unknown_uri, 0, 26
+            ).get("result")
+            if unknown_prepared is not None:
+                errors.append(
+                    f"prepareRename on an unknown name returned {unknown_prepared}"
                 )
         except TimeoutError as error:
             errors.append(str(error))
