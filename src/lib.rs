@@ -57,21 +57,13 @@ impl zed::Extension for TandemExtension {
         let env = server_env(&shell_env, |name| worktree.which(name));
 
         if let Ok(command) = resolve_command(&settings, &shell_env, |name| worktree.which(name)) {
-            return Ok(zed::Command {
-                command,
-                args: Vec::new(),
-                env,
-            });
+            return Ok(settings.command(command, Vec::new(), env));
         }
 
         let script = provision_server(&mut ZedHost { language_server_id }, &SERVER_PIN)?;
         let node = node_for_script(zed::node_binary_path().ok(), |name| worktree.which(name))
             .ok_or_else(no_node_message)?;
-        Ok(zed::Command {
-            command: node,
-            args: vec![script],
-            env,
-        })
+        Ok(settings.command(node, vec![script], env))
     }
 }
 

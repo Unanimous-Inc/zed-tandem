@@ -13,6 +13,7 @@ pub const SERVER_NAME: &str = "tdm-lsp";
 #[derive(Debug, Default, PartialEq)]
 pub struct ServerSettings {
     binary_path: Option<String>,
+    arguments: Vec<String>,
 }
 
 impl ServerSettings {
@@ -26,18 +27,24 @@ impl ServerSettings {
     }
 
     pub fn from_lsp_settings(lsp: &LspSettings) -> Self {
-        let binary_path = lsp
-            .binary
-            .as_ref()
+        let binary = lsp.binary.as_ref();
+        let binary_path = binary
             .and_then(|binary| binary.path.as_deref())
             .map(str::trim)
             .filter(|path| !path.is_empty())
             .map(str::to_string);
-        ServerSettings { binary_path }
+        let arguments = binary
+            .and_then(|binary| binary.arguments.clone())
+            .unwrap_or_default();
+        ServerSettings {
+            binary_path,
+            arguments,
+        }
     }
 
     /// Parses the JSON of an `lsp.tdm-lsp` entry, the shape `LspSettings`
     /// deserializes. Malformed JSON is treated as no settings.
+    #[cfg(test)]
     pub fn from_json(json: &str) -> Self {
         zed::serde_json::from_str::<LspSettings>(json)
             .map(|lsp| Self::from_lsp_settings(&lsp))
@@ -47,6 +54,23 @@ impl ServerSettings {
     /// The `binary.path` override, when it names a path.
     pub fn binary_path(&self) -> Option<&str> {
         self.binary_path.as_deref()
+    }
+
+    /// Builds the server command: the settings' arguments are appended after
+    /// the base arguments (the script path for the downloaded server).
+    pub fn command(
+        &self,
+        command: String,
+        base_args: Vec<String>,
+        env: Vec<(String, String)>,
+    ) -> zed::Command {
+        let mut args = base_args;
+        args.extend(self.arguments.iter().cloned());
+        zed::Command {
+            command,
+            args,
+            env,
+        }
     }
 }
 
@@ -71,5 +95,50 @@ mod tests {
     fn missing_binary_path_is_none() {
         let settings = ServerSettings::from_json(r#"{"binary": {"arguments": ["--stdio"]}}"#);
         assert_eq!(settings.binary_path(), None);
+    }
+
+    #[test]
+    fn binary_arguments_are_read_in_order() {
+        let settings =
+            ServerSettings::from_json(r#"{"binary": {"arguments": ["--stdio", "--verbose"]}}"#);
+        assert_eq!(settings.arguments, vec!["--stdio", "--verbose"]);
+    }
+
+    #[test]
+    fn command_appends_arguments_after_the_base_arguments() {
+        let settings = ServerSettings::from_json(r#"{"binary": {"arguments": ["--stdio"]}}"#);
+        let command = settings.command(
+            "/usr/bin/tdm-lsp".to_string(),
+            Vec::new(),
+            vec![("PATH".to_string(), "/usr/bin".to_string())],
+        );
+        assert_eq!(command.command, "/usr/bin/tdm-lsp");
+        assert_eq!(command.args, vec!["--stdio"]);
+        assert_eq!(command.env, vec![("PATH".to_string(), "/usr/bin".to_string())]);
+    }
+
+    #[test]
+    fn command_keeps_the_script_path_before_the_settings_arguments() {
+        let settings = ServerSettings::from_json(r#"{"binary": {"arguments": ["--verbose"]}}"#);
+        let command = settings.command(
+            "/opt/zed/node".to_string(),
+            vec!["/work/tdm-lsp-1019a4e.mjs".to_string()],
+            Vec::new(),
+        );
+        assert_eq!(
+            command.args,
+            vec!["/work/tdm-lsp-1019a4e.mjs", "--verbose"]
+        );
+    }
+
+    #[test]
+    fn command_without_settings_arguments_keeps_the_base_arguments() {
+        let settings = ServerSettings::from_json("{}");
+        let command = settings.command(
+            "/opt/zed/node".to_string(),
+            vec!["/work/tdm-lsp-1019a4e.mjs".to_string()],
+            Vec::new(),
+        );
+        assert_eq!(command.args, vec!["/work/tdm-lsp-1019a4e.mjs"]);
     }
 }
