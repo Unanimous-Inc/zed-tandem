@@ -7,7 +7,8 @@ src/lib.rs pins for provisioning, the file table lists every file the extension
 ships, the CI workflow runs scripts/check.sh on push and pull_request with the
 same pins, the CHANGELOG's newest entry names the manifest version, the
 lsp.tdm-lsp settings contract is implemented and documented, including the
-binary.path bypass and the binary.arguments replacement rules, the smoke test
+binary.path bypass and the binary.arguments replacement rules, the compiler
+version pin and its process:exec capability are checked, the smoke test
 walks the format-on-save sequence, and the stale grammar-only wording is gone.
 """
 
@@ -165,6 +166,19 @@ def main() -> int:
         "sha256" in readme,
         "README does not mention the sha256 check on the downloaded server",
     )
+    compiler_pin = re.search(r'const TANDEM_VERSION: &str = "(\d+\.\d+\.\d+)";', source)
+    check(
+        compiler_pin is not None,
+        "src/lib.rs must pin TANDEM_VERSION to a release",
+    )
+    if compiler_pin:
+        readme_version = re.search(r"Tandem (\d+\.\d+\.\d+)", readme)
+        check(
+            readme_version is not None
+            and readme_version.group(1) == compiler_pin.group(1),
+            f"README names Tandem {readme_version.group(1) if readme_version else None}, "
+            f"but src/lib.rs pins TANDEM_VERSION {compiler_pin.group(1)}",
+        )
     for phrase in STALE_PHRASES:
         check(phrase not in readme, f"README still says {phrase!r}")
 
