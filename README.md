@@ -360,6 +360,21 @@ examples and benchmarks. Open the tandem checkout in Zed and run the
 **`task: spawn`** action; the tasks are documented in that repository's
 [docs/zed.md](https://github.com/Unanimous-Inc/tandem/blob/main/docs/zed.md).
 
+## Text objects
+
+`languages/tdm/textobjects.scm` defines the Vim-mode text objects for Tandem
+source (Zed v0.165 and later, Vim mode only):
+
+- `a f` / `i f` — around / inside a function: a `fn` declaration, a method, a
+  function expression, an arrow function with a block or expression body, and
+  an `extern` declaration (around only: it has no body)
+- `a c` / `i c` — around / inside a class: a class, an interface or an enum
+- `g c` — a comment: a run of adjacent line comments or a block comment
+
+Combine a text object with an operator (`d`, `c`, `y`) or `v` to select it.
+`scripts/check_queries.py` compiles the query against the pinned grammar and
+pins each capture to the text and line it lands on in `tests/sample.tdm`.
+
 ## Publishing
 
 The extension is submitted to the Zed registry by opening a pull request
