@@ -137,6 +137,11 @@ SIGNATURE_SOURCE = (
     '}\n'
     'const value = add(1, 2);\n'
 )
+NESTED_SIGNATURE_SOURCE = (
+    'fn inner(x: number, y: number): number { return x + y; }\n'
+    'fn outer(a: number, b: number): number { return a + b; }\n'
+    'const value = outer(inner(1, 2), 3);\n'
+)
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -379,6 +384,7 @@ def main() -> int:
         parameters_file = root / "parameters.tdm"
         empty_file = root / "empty.tdm"
         signature_file = root / "signature.tdm"
+        nested_signature_file = root / "nested_signature.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -394,6 +400,7 @@ def main() -> int:
         parameters_file.write_text(PARAMETERS_SOURCE)
         empty_file.write_text(EMPTY_SOURCE)
         signature_file.write_text(SIGNATURE_SOURCE)
+        nested_signature_file.write_text(NESTED_SIGNATURE_SOURCE)
 
         client = Client(lsp)
         try:
@@ -983,6 +990,35 @@ def main() -> int:
                 errors.append(
                     "signature help on the second argument did not advance the active "
                     f"parameter: {second_signature}"
+                )
+
+            nested_uri = nested_signature_file.as_uri()
+            open_document(client, nested_uri, NESTED_SIGNATURE_SOURCE)
+            inner_signature = signature_help(client, 34, nested_uri, 2, 29).get(
+                "result"
+            )
+            if (
+                not inner_signature
+                or inner_signature["signatures"][0].get("label")
+                != "fn inner(x: number, y: number): number"
+                or inner_signature.get("activeParameter") != 1
+            ):
+                errors.append(
+                    "signature help inside the nested call did not show the inner "
+                    f"signature: {inner_signature}"
+                )
+            outer_signature = signature_help(client, 35, nested_uri, 2, 33).get(
+                "result"
+            )
+            if (
+                not outer_signature
+                or outer_signature["signatures"][0].get("label")
+                != "fn outer(a: number, b: number): number"
+                or outer_signature.get("activeParameter") != 1
+            ):
+                errors.append(
+                    "signature help after the nested call did not show the outer "
+                    f"signature: {outer_signature}"
                 )
         except TimeoutError as error:
             errors.append(str(error))
