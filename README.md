@@ -295,8 +295,10 @@ parts that live in this repository.
 - `scripts/check_manifest.py` — the manifest, lockfile, language config,
   snippets registration, the workflow pins, the pinned server digest, the
   `TANDEM_VERSION` pin against the README and the workflow tag, the
-  `process:exec` capability for the version check, the CHANGELOG version and
-  the claims in this README.
+  `process:exec` capability for the version check, the CHANGELOG version, the
+  publishing rules (the MIT license text, the extension id and name rules, no
+  bundled server or build output, the README's submission checklist) and the
+  claims in this README.
 - `scripts/check_queries.py` — every query compiles against the grammar commit
   `extension.toml` pins, `tests/sample.tdm` parses cleanly, and the 4.13 and
   6f6f509 nodes are captured by the text and the line they land on. Needs the
