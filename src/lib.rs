@@ -1,5 +1,7 @@
+use settings::ServerSettings;
 use zed_extension_api::{self as zed, LanguageServerId, Result, Worktree};
 
+mod settings;
 mod sha256;
 
 const BINARY_NAME: &str = "tdm-lsp";
@@ -51,9 +53,10 @@ impl zed::Extension for TandemExtension {
         worktree: &Worktree,
     ) -> Result<zed::Command> {
         let shell_env = worktree.shell_env();
+        let settings = ServerSettings::for_worktree(worktree);
         let env = server_env(&shell_env, |name| worktree.which(name));
 
-        if let Ok(command) = resolve_command(&shell_env, |name| worktree.which(name)) {
+        if let Ok(command) = resolve_command(&settings, &shell_env, |name| worktree.which(name)) {
             return Ok(zed::Command {
                 command,
                 args: Vec::new(),
@@ -72,13 +75,18 @@ impl zed::Extension for TandemExtension {
     }
 }
 
-/// Picks the server command: `TANDEM_LSP` when it names one, otherwise the
-/// first `tdm-lsp` on the worktree's PATH. `which` is a parameter so the rule
-/// can be tested without a running Zed.
+/// Picks the server command: `lsp.tdm-lsp.binary.path` when it names one,
+/// otherwise `TANDEM_LSP`, otherwise the first `tdm-lsp` on the worktree's
+/// PATH. `which` is a parameter so the rule can be tested without a running
+/// Zed.
 fn resolve_command(
+    settings: &ServerSettings,
     env: &[(String, String)],
     which: impl Fn(&str) -> Option<String>,
 ) -> Result<String, String> {
+    if let Some(path) = settings.binary_path() {
+        return Ok(path.to_string());
+    }
     if let Some(path) = env_value(env, ENV_OVERRIDE) {
         return Ok(path.to_string());
     }
@@ -285,24 +293,39 @@ mod tests {
     }
 
     #[test]
+    fn binary_path_wins_over_override_and_path() {
+        let settings = ServerSettings::from_json(r#"{"binary": {"path": "/opt/tdm/tdm-lsp"}}"#);
+        let found = resolve_command(
+            &settings,
+            &env(&[("TANDEM_LSP", "/usr/bin/tdm-lsp")]),
+            |_| Some("/usr/bin/tdm-lsp".to_string()),
+        );
+        assert_eq!(found.as_deref(), Ok("/opt/tdm/tdm-lsp"));
+    }
+
+    #[test]
     fn override_wins_over_path() {
-        let found = resolve_command(&env(&[("TANDEM_LSP", "/opt/tdm/tdm-lsp")]), |_| {
-            Some("/usr/bin/tdm-lsp".to_string())
-        });
+        let found = resolve_command(
+            &ServerSettings::default(),
+            &env(&[("TANDEM_LSP", "/opt/tdm/tdm-lsp")]),
+            |_| Some("/usr/bin/tdm-lsp".to_string()),
+        );
         assert_eq!(found.as_deref(), Ok("/opt/tdm/tdm-lsp"));
     }
 
     #[test]
     fn blank_override_falls_through_to_path() {
-        let found = resolve_command(&env(&[("TANDEM_LSP", "   ")]), |_| {
-            Some("/usr/bin/tdm-lsp".to_string())
-        });
+        let found = resolve_command(
+            &ServerSettings::default(),
+            &env(&[("TANDEM_LSP", "   ")]),
+            |_| Some("/usr/bin/tdm-lsp".to_string()),
+        );
         assert_eq!(found.as_deref(), Ok("/usr/bin/tdm-lsp"));
     }
 
     #[test]
     fn path_lookup_asks_for_tdm_lsp() {
-        let found = resolve_command(&[], |name| {
+        let found = resolve_command(&ServerSettings::default(), &[], |name| {
             assert_eq!(name, "tdm-lsp");
             Some("/home/arti/.local/bin/tdm-lsp".to_string())
         });
@@ -311,7 +334,7 @@ mod tests {
 
     #[test]
     fn missing_server_names_the_install_and_the_override() {
-        let error = resolve_command(&[], |_| None).unwrap_err();
+        let error = resolve_command(&ServerSettings::default(), &[], |_| None).unwrap_err();
         assert!(error.contains("tdm-lsp"), "{error}");
         assert!(error.contains("tandem.nvim"), "{error}");
         assert!(error.contains("TANDEM_LSP"), "{error}");
@@ -320,6 +343,7 @@ mod tests {
     #[test]
     fn last_override_wins() {
         let found = resolve_command(
+            &ServerSettings::default(),
             &env(&[("TANDEM_LSP", "/first"), ("TANDEM_LSP", "/second")]),
             |_| None,
         );
