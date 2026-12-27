@@ -149,11 +149,12 @@ examples and benchmarks. Open the tandem checkout in Zed and run the
 
 `scripts/check.sh` runs the gates:
 
-- `cargo test --locked` — the server resolution rules in `src/lib.rs`.
+- `cargo test --locked` — the server resolution, environment and provisioning
+  rules in `src/lib.rs`.
 - `cargo build --locked --target wasm32-wasip2 --release` — the target Zed
   compiles extensions with.
 - `scripts/check_manifest.py` — the manifest, lockfile, language config,
-  snippets registration and the claims in this README.
+  snippets registration, the workflow pins and the claims in this README.
 - `scripts/check_queries.py` — every query compiles against the grammar commit
   `extension.toml` pins, `tests/sample.tdm` parses cleanly, and the 4.13 nodes
   are captured by the text they land on. Needs the `tree-sitter` CLI
@@ -167,6 +168,14 @@ examples and benchmarks. Open the tandem checkout in Zed and run the
 
 `scripts/grammar.py` is the shared helper the query and snippet checks use to
 check out the pinned grammar and build its parser once per run.
+
+CI runs the same script on every push and pull request
+(`.github/workflows/ci.yml`): it adds the `wasm32-wasip2` target, installs
+`tree-sitter-cli` 0.27.3, builds the Tandem compiler from the `v4.13.0` tag the
+README names, installs `tdm-lsp` from the tandem.nvim commit the extension pins,
+and then runs `scripts/check.sh`. `scripts/check_manifest.py` checks those pins
+against `src/lib.rs` and this README, so bumping one without the others fails
+the gates.
 
 ## What is in here
 
