@@ -301,6 +301,7 @@ COMPLETION_IMPORTING_SOURCE = (
     'import version from "./lib/completion_version.tdm";\n'
     'println(shape(2));\n'
 )
+COMPLETION_EMPTY_SOURCE = ""
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -673,6 +674,7 @@ def main() -> int:
         completion_geometry = root / "lib" / "completion_geometry.tdm"
         completion_version = root / "lib" / "completion_version.tdm"
         completion_importing_file = root / "completion_importing.tdm"
+        completion_empty_file = root / "completion_empty.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -727,6 +729,7 @@ def main() -> int:
         completion_geometry.write_text(COMPLETION_IMPORTED_SOURCE)
         completion_version.write_text(COMPLETION_DEFAULT_SOURCE)
         completion_importing_file.write_text(COMPLETION_IMPORTING_SOURCE)
+        completion_empty_file.write_text(COMPLETION_EMPTY_SOURCE)
 
         client = Client(lsp)
         try:
@@ -2126,6 +2129,29 @@ def main() -> int:
                         "completion offered the imported name instead of the "
                         f"local alias: {completion_item(items, 'area')}"
                     )
+
+            completion_empty_uri = completion_empty_file.as_uri()
+            open_document(client, completion_empty_uri, COMPLETION_EMPTY_SOURCE)
+            keyword_completion = completion(
+                client, 71, completion_empty_uri, 0, 0
+            ).get("result")
+            if not isinstance(keyword_completion, dict):
+                errors.append(
+                    f"completion in an empty file returned {keyword_completion}"
+                )
+            else:
+                items = keyword_completion.get("items", [])
+                for keyword in ("fn", "const", "return"):
+                    keyword_item = completion_item(items, keyword)
+                    if (
+                        keyword_item is None
+                        or keyword_item.get("kind") != 14
+                        or keyword_item.get("detail") != "keyword"
+                    ):
+                        errors.append(
+                            f"completion did not offer the keyword {keyword}: "
+                            f"{keyword_item}"
+                        )
         except TimeoutError as error:
             errors.append(str(error))
         finally:
