@@ -32,6 +32,17 @@ STALE_PHRASES = (
     "are appended to the server command",
     "after the script path when the extension runs the downloaded copy",
 )
+MIT_PATTERNS = (
+    r"Copyright",
+    r"Permission is hereby granted, free of charge, to any person obtaining a copy",
+    r"The above copyright notice and this permission notice shall be included in all",
+    r'THE SOFTWARE IS PROVIDED ["\u201c]AS IS["\u201d], WITHOUT WARRANTY OF ANY KIND, EXPRESS OR',
+)
+
+
+def is_mit_license(text: str) -> bool:
+    normalized = re.sub(r"\s+", " ", text).strip()
+    return all(re.search(pattern, normalized, re.I) for pattern in MIT_PATTERNS)
 
 
 def main() -> int:
@@ -64,7 +75,22 @@ def main() -> int:
         "extension.toml version and Cargo.toml package version differ",
     )
     check(cargo["package"]["name"] == "zed_tandem", "Cargo.toml package must be zed_tandem")
+    check(cargo["package"].get("license") == "MIT", 'Cargo.toml must declare license = "MIT"')
     check(cargo["lib"]["crate-type"] == ["cdylib"], "Cargo.toml lib must be a cdylib")
+
+    license_files = [
+        path
+        for path in sorted(ROOT.iterdir())
+        if path.is_file() and path.stem.lower().startswith(("license", "licence"))
+    ]
+    check(
+        len(license_files) > 0,
+        "the extension root must carry a LICENSE file for Zed's publishing check",
+    )
+    check(
+        any(is_mit_license(path.read_text()) for path in license_files),
+        "the LICENSE file must match Zed's accepted MIT text",
+    )
     check(
         cargo["dependencies"].get("zed_extension_api") == "0.7.0",
         "Cargo.toml must depend on zed_extension_api 0.7.0",
