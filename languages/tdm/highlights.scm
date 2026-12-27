@@ -237,7 +237,6 @@
 
 (unsafe_block "unsafe" @keyword)
 
-(this) @variable.special
 (super) @variable.special
 
 ; ---- calls ---------------------------------------------------------------
