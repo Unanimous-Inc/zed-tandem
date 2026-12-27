@@ -329,6 +329,12 @@ LINK_IMPORTED_SOURCE = (
     'export fn area(r: number): number { return r * r; }\n'
     'export fn perimeter(r: number): number { return r * 2; }\n'
 )
+LINK_DEFAULT_SOURCE = 'export default fn version(): string { return "1"; }\n'
+LINK_SEVERAL_SOURCE = (
+    'import { area } from "./lib/link_geometry.tdm";\n'
+    'import version from "./lib/link_version.tdm";\n'
+    'import * as geo from "./lib/link_geometry.tdm";\n'
+)
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -720,6 +726,8 @@ def main() -> int:
         completion_no_match_file = root / "completion_no_match.tdm"
         link_file = root / "link.tdm"
         link_geometry = root / "lib" / "link_geometry.tdm"
+        link_version = root / "lib" / "link_version.tdm"
+        link_several_file = root / "link_several.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -782,6 +790,8 @@ def main() -> int:
         completion_no_match_file.write_text(COMPLETION_NO_MATCH_SOURCE)
         link_file.write_text(LINK_SOURCE)
         link_geometry.write_text(LINK_IMPORTED_SOURCE)
+        link_version.write_text(LINK_DEFAULT_SOURCE)
+        link_several_file.write_text(LINK_SEVERAL_SOURCE)
 
         client = Client(lsp)
         try:
@@ -2355,6 +2365,28 @@ def main() -> int:
                         "document links on a named import did not link the source "
                         f"string to the imported file: {link}"
                     )
+
+            link_several_uri = link_several_file.as_uri()
+            open_document(client, link_several_uri, LINK_SEVERAL_SOURCE)
+            several_links = document_links(client, 79, link_several_uri).get("result")
+            expected_several = [
+                (0, 21, 41, link_geometry.as_uri()),
+                (1, 20, 39, link_version.as_uri()),
+                (2, 21, 41, link_geometry.as_uri()),
+            ]
+            if not isinstance(several_links, list) or [
+                (
+                    link.get("range", {}).get("start", {}).get("line"),
+                    link.get("range", {}).get("start", {}).get("character"),
+                    link.get("range", {}).get("end", {}).get("character"),
+                    link.get("target"),
+                )
+                for link in several_links
+            ] != expected_several:
+                errors.append(
+                    "document links did not link every import statement in order: "
+                    f"{several_links}"
+                )
         except TimeoutError as error:
             errors.append(str(error))
         finally:
