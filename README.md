@@ -67,9 +67,13 @@ git clone https://github.com/Unanimous-Inc/tandem.nvim ~/Projects/tandem.nvim
 If `tdm-lsp` lives somewhere else, set `TANDEM_LSP` to its full path in your
 shell environment before starting Zed; `~` is not expanded there.
 
-The extension starts the server with the worktree's shell environment, so the
-`PATH` Zed was launched with does not hide `tandem` or `node`, and it sets
-`TANDEM_BIN` when `tandem` is on that `PATH` and you have not set it yourself.
+When the extension resolves the server (no `lsp.tdm-lsp.binary.path`), it
+starts it with the worktree's shell environment, so the `PATH` Zed was launched
+with does not hide `tandem` or `node`, and it sets `TANDEM_BIN` when `tandem`
+is on that `PATH` and you have not set it yourself. When `binary.path` is set,
+Zed starts that binary directly and does not call the extension's command, so
+`TANDEM_BIN` is not added for you: put it in your shell environment or in
+`lsp.tdm-lsp.binary.env` (the example below does the latter).
 
 Diagnostics refresh when a file is opened and when it is saved. If the server
 cannot be found, downloaded or run, `zed: open log` shows the reason and the
