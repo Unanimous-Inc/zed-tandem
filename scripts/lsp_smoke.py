@@ -7,8 +7,9 @@ speaks the same LSP handshake Zed does and checks the answers the extension
 depends on:
 
 - initialize advertises formatting, the quickfix code actions, hover,
-  definition, references and document symbols, with the `initializationOptions`
-  the extension forwards from `lsp.tdm-lsp.initialization_options`;
+  definition, references, document symbols and signature help, with the
+  `initializationOptions` the extension forwards from
+  `lsp.tdm-lsp.initialization_options`;
 - `workspace/didChangeConfiguration`, which Zed sends with the workspace
   configuration the extension returns from `lsp.tdm-lsp.settings`, does not
   disturb the server;
@@ -31,7 +32,11 @@ depends on:
 - textDocument/documentSymbol lists the file's functions, classes, interfaces,
   enums, type aliases, `extern` functions and `let`/`const` bindings with their
   kinds, declaration and name ranges and function parameters as children, an
-  empty list for an empty file and nothing for a missing file.
+  empty list for an empty file and nothing for a missing file;
+- textDocument/signatureHelp shows the callee's signature and the active
+  parameter inside a call — a local function, the innermost nested call, an
+  imported function, an `extern` function and a function with no parameters —
+  and returns nothing outside a call or for a name that is not a function.
 
 tdm-lsp is read from $TDM_LSP or PATH, and tandem from $TANDEM_BIN or PATH.
 """
@@ -405,6 +410,21 @@ def main() -> int:
                 errors.append("initialize did not advertise referencesProvider")
             if not capabilities.get("documentSymbolProvider"):
                 errors.append("initialize did not advertise documentSymbolProvider")
+            signature_help_provider = capabilities.get("signatureHelpProvider")
+            if not signature_help_provider:
+                errors.append("initialize did not advertise signatureHelpProvider")
+            else:
+                triggers = (
+                    signature_help_provider.get("triggerCharacters", [])
+                    if isinstance(signature_help_provider, dict)
+                    else []
+                )
+                for trigger in ("(", ","):
+                    if trigger not in triggers:
+                        errors.append(
+                            "signatureHelpProvider does not trigger on "
+                            f"{trigger!r}: {signature_help_provider}"
+                        )
             client.send({"method": "initialized", "params": {}})
             client.send(
                 {
