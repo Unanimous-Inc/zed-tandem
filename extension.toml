@@ -10,7 +10,7 @@ repository = "https://github.com/Unanimous-Inc/zed-tandem"
 # installed extension. Bump this line when tandem-treesitter changes.
 [grammars.tandem]
 repository = "https://github.com/Unanimous-Inc/tandem-treesitter"
-rev = "04ae09a47ed14c5c86fa238f4ed2d7ecaaab3c21"
+rev = "1d440d92d8747c19aab0bc76d32764eb5a5476c0"
 
 # Diagnostics and formatting: Zed takes them from a language server, and a
 # language server can only be registered from Rust, so this section is what
