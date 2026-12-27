@@ -217,9 +217,7 @@
   source: (string) @string.special)
 
 (import_expression
-  source: (expression
-    (primary_expression
-      (string) @string.special)))
+  source: (_) @string.special)
 
 ; ---- extern and unsafe ---------------------------------------------------
 
