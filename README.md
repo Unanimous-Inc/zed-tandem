@@ -224,6 +224,61 @@ examples and benchmarks. Open the tandem checkout in Zed and run the
 **`task: spawn`** action; the tasks are documented in that repository's
 [docs/zed.md](https://github.com/Unanimous-Inc/tandem/blob/main/docs/zed.md).
 
+## Publishing
+
+The extension is submitted to the Zed registry by opening a pull request
+against [zed-industries/extensions](https://github.com/zed-industries/extensions)
+that adds this repository as a submodule. The checklist below is what the
+submission and its review require; `scripts/check_manifest.py` checks the
+parts that live in this repository.
+
+- **Public repository.** The submodule must resolve for everyone, so
+  `Unanimous-Inc/zed-tandem` must be public before the submission PR is opened.
+  The grammar (`Unanimous-Inc/tandem-treesitter`) and the server source
+  (`Unanimous-Inc/tandem.nvim`) are already public.
+- **License.** `LICENSE` at the repository root is MIT, one of Zed's accepted
+  licenses, and `Cargo.toml` declares `license = "MIT"`. Zed's license check
+  reads files named `LICENSE*` or `LICENCE*` at the extension root and matches
+  the MIT text; `scripts/check_manifest.py` mirrors those patterns.
+- **Manifest.** `extension.toml` carries `id = "tandem"`, `name = "Tandem"`,
+  `version`, `schema_version = 1`, `authors`, `description` and `repository`.
+  The id is kebab-case, does not contain `zed` or `extension`, and is not taken
+  in `zed-industries/extensions`' `extensions.toml`; the name does not start
+  with `Zed `, end with ` Zed` or contain `extension`.
+- **Grammar pin.** `[grammars.tandem]` names the public tandem-treesitter
+  repository and a full 40-character commit sha, not a branch, and
+  `languages/tdm/config.toml` uses that grammar name.
+- **Version.** `extension.toml`, `Cargo.toml`, `Cargo.lock`, the newest
+  `CHANGELOG.md` entry and the `extensions.toml` entry in the submission PR all
+  carry the same `major.minor.patch` version.
+- **Build.** `cargo build --locked --target wasm32-wasip2 --release` builds the
+  adapter as a `cdylib` against the latest `zed_extension_api` (0.7.0), and
+  `scripts/check.sh` passes at the commit being submitted.
+- **No bundled server or build output.** The language server is downloaded at
+  runtime from tandem.nvim at the pinned commit, not shipped in the repository;
+  `target/`, `grammars/` and `*.wasm` are gitignored.
+- **Manual test.** Install the extension as a dev extension in Zed at the
+  commit being submitted and open a `.tdm` file: colours, outline, diagnostics
+  and formatting work.
+- **Submission PR.** In a fork of `zed-industries/extensions`:
+  - `git submodule add https://github.com/Unanimous-Inc/zed-tandem extensions/tandem`
+    — the path is the extension id `tandem`, not the repository name, and the
+    URL is HTTPS.
+  - Add to `extensions.toml`:
+
+    ```toml
+    [tandem]
+    submodule = "extensions/tandem"
+    version = "0.9.0"
+    ```
+
+  - Run `pnpm sort-extensions` so `extensions.toml` and `.gitmodules` are
+    sorted.
+  - Check the submodule commit is on `main` (not a detached commit) and that
+    `tandem` is still free in `extensions.toml`.
+  - One extension per PR, at most three open PRs at a time, and answer
+    maintainer feedback within three weeks.
+
 ## Checks
 
 `scripts/check.sh` runs the gates:
