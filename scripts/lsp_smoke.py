@@ -70,6 +70,17 @@ HOVER_SOURCE = (
     'const value = add(1, 2);\n'
     'println(missing);\n'
 )
+IMPORTED_SOURCE = (
+    'export const PI: number = 3.14159;\n'
+    'export fn area(r: number): number { return PI * r * r; }\n'
+    'export default fn version(): string { return "1.0"; }\n'
+)
+IMPORTING_SOURCE = (
+    'import version from "./lib/geometry.tdm";\n'
+    'import { area, PI } from "./lib/geometry.tdm";\n'
+    'println(area(2) + PI);\n'
+    'println(version());\n'
+)
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -242,6 +253,8 @@ def main() -> int:
         unused = root / "unused.tdm"
         semicolon = root / "semicolon.tdm"
         hover_file = root / "hover.tdm"
+        geometry = root / "lib" / "geometry.tdm"
+        importing = root / "importing.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -249,6 +262,9 @@ def main() -> int:
         unused.write_text(UNUSED_BINDING)
         semicolon.write_text(MISSING_SEMICOLON)
         hover_file.write_text(HOVER_SOURCE)
+        geometry.parent.mkdir(parents=True, exist_ok=True)
+        geometry.write_text(IMPORTED_SOURCE)
+        importing.write_text(IMPORTING_SOURCE)
 
         client = Client(lsp)
         try:
@@ -500,6 +516,25 @@ def main() -> int:
             unknown_hover = hover(client, 11, hover_uri, 5, 9).get("result")
             if unknown_hover is not None:
                 errors.append(f"hover on an unknown name returned {unknown_hover}")
+
+            importing_uri = importing.as_uri()
+            open_document(client, importing_uri, IMPORTING_SOURCE)
+            area_hover = hover(client, 12, importing_uri, 2, 9).get("result")
+            area_value = (area_hover or {}).get("contents", {}).get("value", "")
+            if "fn area(r: number): number" not in area_value or (
+                "from `./lib/geometry.tdm`" not in area_value
+            ):
+                errors.append(f"hover on the imported function did not name its file: {area_hover}")
+            pi_hover = hover(client, 13, importing_uri, 2, 18).get("result")
+            if "const PI: number = 3.14159;" not in (pi_hover or {}).get("contents", {}).get(
+                "value", ""
+            ):
+                errors.append(f"hover on the imported constant did not show it: {pi_hover}")
+            version_hover = hover(client, 14, importing_uri, 3, 9).get("result")
+            if "fn version(): string" not in (version_hover or {}).get("contents", {}).get(
+                "value", ""
+            ):
+                errors.append(f"hover on the default import did not show it: {version_hover}")
         except TimeoutError as error:
             errors.append(str(error))
         finally:
