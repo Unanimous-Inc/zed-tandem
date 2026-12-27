@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.10.0
+
+- the README now carries the Zed submission checklist: public repository,
+  accepted MIT license, manifest id and name rules, grammar pin, version,
+  wasm build, no bundled server or build output, manual test in Zed, and the
+  `extensions/tandem` submodule and `extensions.toml` entry the submission PR
+  adds; the Install section describes the registry install path next to the
+  dev extension steps
+- `Cargo.toml` declares `license = "MIT"`; the README links `LICENSE` and
+  lists the `assets/` logo files
+- `scripts/check_manifest.py` checks the license text against Zed's MIT
+  patterns, the extension id and name rules, `schema_version`, the version
+  format and repository URL, that no server or build output is tracked, and
+  the README's submission checklist and `extensions.toml` entry
+
 ## 0.9.0
 
 - when the extension uses the provisioned `tdm-lsp` it runs `tandem --version`
