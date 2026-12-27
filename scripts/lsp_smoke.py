@@ -131,6 +131,12 @@ PARAMETERS_SOURCE = (
     '}\n'
 )
 EMPTY_SOURCE = ''
+SIGNATURE_SOURCE = (
+    'fn add(a: number, b: number): number {\n'
+    '  return a + b;\n'
+    '}\n'
+    'const value = add(1, 2);\n'
+)
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -322,6 +328,22 @@ def document_symbols(client: Client, request_id: int, uri: str) -> dict:
     return client.wait_for(lambda m: m.get("id") == request_id)
 
 
+def signature_help(
+    client: Client, request_id: int, uri: str, line: int, character: int
+) -> dict:
+    client.send(
+        {
+            "id": request_id,
+            "method": "textDocument/signatureHelp",
+            "params": {
+                "textDocument": {"uri": uri},
+                "position": {"line": line, "character": character},
+            },
+        }
+    )
+    return client.wait_for(lambda m: m.get("id") == request_id)
+
+
 def apply_edit(text: str, edit: dict) -> str:
     lines = text.split("\n")
     start = edit["range"]["start"]
@@ -356,6 +378,7 @@ def main() -> int:
         ranges_file = root / "ranges.tdm"
         parameters_file = root / "parameters.tdm"
         empty_file = root / "empty.tdm"
+        signature_file = root / "signature.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -370,6 +393,7 @@ def main() -> int:
         ranges_file.write_text(RANGES_SOURCE)
         parameters_file.write_text(PARAMETERS_SOURCE)
         empty_file.write_text(EMPTY_SOURCE)
+        signature_file.write_text(SIGNATURE_SOURCE)
 
         client = Client(lsp)
         try:
@@ -926,6 +950,39 @@ def main() -> int:
             if missing_symbols is not None:
                 errors.append(
                     f"document symbols of a missing file returned {missing_symbols}"
+                )
+
+            signature_uri = signature_file.as_uri()
+            open_document(client, signature_uri, SIGNATURE_SOURCE)
+            first_signature = signature_help(client, 32, signature_uri, 3, 18).get(
+                "result"
+            )
+            if (
+                not first_signature
+                or len(first_signature.get("signatures", [])) != 1
+                or first_signature["signatures"][0].get("label")
+                != "fn add(a: number, b: number): number"
+                or [
+                    parameter.get("label")
+                    for parameter in first_signature["signatures"][0].get(
+                        "parameters", []
+                    )
+                ]
+                != ["a: number", "b: number"]
+                or first_signature.get("activeSignature") != 0
+                or first_signature.get("activeParameter") != 0
+            ):
+                errors.append(
+                    "signature help on the first argument did not show the signature: "
+                    f"{first_signature}"
+                )
+            second_signature = signature_help(client, 33, signature_uri, 3, 21).get(
+                "result"
+            )
+            if not second_signature or second_signature.get("activeParameter") != 1:
+                errors.append(
+                    "signature help on the second argument did not advance the active "
+                    f"parameter: {second_signature}"
                 )
         except TimeoutError as error:
             errors.append(str(error))
