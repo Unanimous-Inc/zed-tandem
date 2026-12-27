@@ -435,6 +435,22 @@ def main() -> int:
             "auto_signature_help",
             "README must name the auto_signature_help setting",
         ),
+        (
+            "inlay hints",
+            "README must mention inlay hints",
+        ),
+        (
+            "inlay_hints",
+            "README must name the inlay_hints setting",
+        ),
+        (
+            "show_parameter_hints",
+            "README must name the show_parameter_hints setting",
+        ),
+        (
+            "parameter-name hints",
+            "README must say the server returns parameter-name hints",
+        ),
     ):
         check(phrase in readme_flat, why)
 
