@@ -51,8 +51,10 @@ The extension finds the server in this order:
 2. `tdm-lsp` on the worktree's `PATH`.
 3. Otherwise it downloads `bin/tdm-lsp.mjs` from tandem.nvim at the commit
    `src/lib.rs` pins (`1019a4e`) into its working directory, once per pinned
-   commit, and runs it with Zed's Node (or `node` on `PATH`). The first start
-   needs network access.
+   commit, checks it against the pinned sha256, and runs it with Zed's Node (or
+   `node` on `PATH`). The first start needs network access; a download that
+   does not match the digest is refused and removed, and the log names both
+   digests.
 
 To install the server yourself instead, tandem.nvim's `scripts/install.fish`
 links `tdm-lsp` and `tdm-fmt` into `~/.local/bin`:
@@ -186,6 +188,7 @@ the gates.
 | `Cargo.toml` | the Rust crate that builds the language-server adapter |
 | `Cargo.lock` | the pinned dependency tree for the wasm build |
 | `src/lib.rs` | finds `tdm-lsp` on `PATH` or `TANDEM_LSP`, downloads it from tandem.nvim at the pinned commit when neither finds one, and launches it with the worktree's shell environment |
+| `src/sha256.rs` | the SHA-256 the downloaded server is checked against, tested against the standard vectors |
 | `languages/tdm/config.toml` | name, `.tdm` suffix, `// ` and `/* */` comments, brackets, two-space indent |
 | `languages/tdm/highlights.scm` | highlighting, in Zed's capture set with fallbacks, including the 4.13 operator words, `extern`, `unsafe`, qualified types, C types, interface parameter markers and `?.` as punctuation |
 | `languages/tdm/brackets.scm` | bracket matching and rainbow brackets |
