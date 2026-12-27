@@ -155,6 +155,14 @@ EXTERN_SIGNATURE_SOURCE = (
     '  puts("hi");\n'
     '}\n'
 )
+NO_PARAMETERS_SIGNATURE_SOURCE = (
+    'fn greet(): void {\n'
+    '  return;\n'
+    '}\n'
+    'fn main(): void {\n'
+    '  greet();\n'
+    '}\n'
+)
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -401,6 +409,7 @@ def main() -> int:
         signatures_lib = root / "lib" / "signatures.tdm"
         importing_signature_file = root / "importing_signature.tdm"
         extern_signature_file = root / "extern_signature.tdm"
+        no_parameters_signature_file = root / "no_parameters_signature.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -420,6 +429,7 @@ def main() -> int:
         signatures_lib.write_text(IMPORTED_SIGNATURE_SOURCE)
         importing_signature_file.write_text(IMPORTING_SIGNATURE_SOURCE)
         extern_signature_file.write_text(EXTERN_SIGNATURE_SOURCE)
+        no_parameters_signature_file.write_text(NO_PARAMETERS_SIGNATURE_SOURCE)
 
         client = Client(lsp)
         try:
@@ -1086,6 +1096,25 @@ def main() -> int:
                 errors.append(
                     "signature help on the extern function did not show its "
                     f"signature: {extern_signature}"
+                )
+
+            no_parameters_uri = no_parameters_signature_file.as_uri()
+            open_document(
+                client, no_parameters_uri, NO_PARAMETERS_SIGNATURE_SOURCE
+            )
+            no_parameters_signature = signature_help(
+                client, 38, no_parameters_uri, 4, 8
+            ).get("result")
+            if (
+                not no_parameters_signature
+                or no_parameters_signature["signatures"][0].get("label")
+                != "fn greet(): void"
+                or no_parameters_signature["signatures"][0].get("parameters") != []
+                or no_parameters_signature.get("activeParameter") != 0
+            ):
+                errors.append(
+                    "signature help on the no-parameter function did not show its "
+                    f"signature: {no_parameters_signature}"
                 )
         except TimeoutError as error:
             errors.append(str(error))
