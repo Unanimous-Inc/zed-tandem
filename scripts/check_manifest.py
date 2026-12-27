@@ -225,6 +225,19 @@ def main() -> int:
     ):
         check(phrase in readme, why)
 
+    check(
+        "fn downloaded_command" in source,
+        "src/lib.rs must refuse binary.arguments with the downloaded server",
+    )
+    check(
+        "args.extend(self.arguments" not in settings_source,
+        "src/settings.rs must not append binary.arguments; Zed replaces the command's arguments",
+    )
+    check(
+        "merge_env" not in settings_source,
+        "src/settings.rs must not merge binary.env; Zed merges it over the extension's environment",
+    )
+
     smoke = (ROOT / "scripts/lsp_smoke.py").read_text()
     for method in (
         "initializationOptions",
