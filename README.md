@@ -10,9 +10,10 @@ and is pinned here to a commit, so the parser cannot move under an installed
 extension. The language is Tandem,
 [Unanimous-Inc/tandem](https://github.com/Unanimous-Inc/tandem).
 
-**Docs status:** documents the extension against Tandem 4.13.0 and
-tandem-treesitter at `1d440d92` (the commit `extension.toml` pins), checked at
-`82a5a9d`.
+**Docs status:** documents the extension against Tandem 4.13.0,
+tandem-treesitter at `1d440d92` (the commit `extension.toml` pins) and
+tandem.nvim at `1019a4e` (the commit `src/lib.rs` pins for provisioning),
+checked at `a980670`.
 
 ## Install
 
