@@ -210,6 +210,28 @@ document links by default (`lsp_document_links` is `true`); hover the source
 string to see the tooltip and cmd-click it (ctrl-click on Linux) to open the
 imported file.
 
+The extension also marks `fn main` as runnable: Zed shows a run button in the
+gutter next to it, and clicking it runs the task tagged `tandem-run`. Bind the
+tag to a task in your project's `.zed/tasks.json` (or the global
+`tasks.json`):
+
+```json
+[
+  {
+    "label": "tandem: run current file",
+    "command": "tandem",
+    "args": ["run", "\"$ZED_FILE\""],
+    "save": "current",
+    "allow_concurrent_runs": true,
+    "tags": ["tandem-run"]
+  }
+]
+```
+
+Only a function named `main` is marked; other functions get no run button. The
+Tandem repository's `.zed/tasks.json` tags its `tandem: run current file` task
+with `tandem-run`.
+
 ## Settings
 
 The extension honors Zed's `lsp.tdm-lsp` settings (`zed: open settings` opens
