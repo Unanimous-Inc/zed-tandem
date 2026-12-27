@@ -59,7 +59,13 @@ depends on:
   line (the declaration signature, the import source or `keyword`); a scoped
   declaration wins on a name collision, items are filtered by the identifier
   prefix before the cursor, a missing file returns nothing and an unmatched
-  prefix returns an empty list.
+  prefix returns an empty list;
+- textDocument/documentLink links each import source string to the imported
+  file — resolving a missing `.tdm` extension and a directory `index.tdm` —
+  with one link shared by several names imported from the same statement; an
+  import whose target cannot be found keeps its range and tooltip without a
+  target, a file with no imports returns an empty list and a missing file
+  returns nothing.
 
 tdm-lsp is read from $TDM_LSP or PATH, and tandem from $TANDEM_BIN or PATH.
 """
@@ -341,6 +347,7 @@ LINK_NONE_SOURCE = 'fn main(): void {}\n'
 LINK_EXTENSIONLESS_SOURCE = 'import { area } from "./lib/link_geometry";\n'
 LINK_DIRECTORY_SOURCE = 'import { area } from "./lib/link_pkg";\n'
 LINK_INDEX_SOURCE = 'export fn area(r: number): number { return r * r; }\n'
+LINK_SINGLE_SOURCE = "import { area } from './lib/link_geometry.tdm';\n"
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -740,6 +747,7 @@ def main() -> int:
         link_extensionless_file = root / "link_extensionless.tdm"
         link_pkg = root / "lib" / "link_pkg" / "index.tdm"
         link_directory_file = root / "link_directory.tdm"
+        link_single_file = root / "link_single.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -811,6 +819,7 @@ def main() -> int:
         link_pkg.parent.mkdir(parents=True, exist_ok=True)
         link_pkg.write_text(LINK_INDEX_SOURCE)
         link_directory_file.write_text(LINK_DIRECTORY_SOURCE)
+        link_single_file.write_text(LINK_SINGLE_SOURCE)
 
         client = Client(lsp)
         try:
@@ -2502,6 +2511,26 @@ def main() -> int:
                     errors.append(
                         "document links did not resolve a directory import to its "
                         f"index.tdm: {link}"
+                    )
+
+            link_single_uri = link_single_file.as_uri()
+            open_document(client, link_single_uri, LINK_SINGLE_SOURCE)
+            single_links = document_links(client, 86, link_single_uri).get("result")
+            if not isinstance(single_links, list) or len(single_links) != 1:
+                errors.append(
+                    "document links on a single-quoted import returned "
+                    f"{single_links}"
+                )
+            else:
+                link = single_links[0]
+                if (
+                    link.get("range", {}).get("start") != {"line": 0, "character": 21}
+                    or link.get("range", {}).get("end") != {"line": 0, "character": 41}
+                    or link.get("target") != link_geometry.as_uri()
+                ):
+                    errors.append(
+                        "document links did not link a single-quoted import: "
+                        f"{link}"
                     )
         except TimeoutError as error:
             errors.append(str(error))
