@@ -56,6 +56,16 @@ The extension finds the server in this order:
    does not match the digest is refused and removed, and the log names both
    digests.
 
+The provisioned `tdm-lsp` is pinned to tandem.nvim `1019a4e`, which was written
+for Tandem 4.13.0. When the extension uses the downloaded copy it runs
+`tandem --version` (the compiler from `TANDEM_BIN`, or `tandem` on the
+worktree's `PATH`) and refuses a compiler that reports a different release,
+naming both versions. Install Tandem 4.13.0, or install `tdm-lsp` yourself and
+put it on `PATH` or set `TANDEM_LSP` so the extension uses your server and skips
+the check. If no compiler is found the check is skipped and `tdm-lsp`'s own
+fallback locations are used. The check runs through Zed's `process:exec`
+capability for `<compiler> --version`, which `extension.toml` declares.
+
 To install the server yourself instead, tandem.nvim's `scripts/install.fish`
 links `tdm-lsp` and `tdm-fmt` into `~/.local/bin`:
 
