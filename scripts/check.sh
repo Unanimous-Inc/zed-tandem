@@ -6,6 +6,7 @@
 #                                    the target Zed compiles extensions with
 #   scripts/check_manifest.py        manifest, lockfile, language config, README
 #   scripts/check_queries.py         every query compiles against the pinned grammar
+#   scripts/check_snippets.py        the snippets file is valid and every body parses
 #   scripts/lsp_smoke.py             tdm-lsp answers diagnostics and formatting
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -22,6 +23,9 @@ python3 scripts/check_manifest.py
 
 echo "== queries against the pinned grammar"
 python3 scripts/check_queries.py
+
+echo "== snippets against the pinned grammar"
+python3 scripts/check_snippets.py
 
 echo "== tdm-lsp smoke test"
 python3 scripts/lsp_smoke.py
