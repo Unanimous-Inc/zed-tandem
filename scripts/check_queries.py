@@ -84,6 +84,14 @@ REQUIRED_CAPTURE_TEXTS = {
     "runnables": {
         "run": ("main",),
     },
+    "textobjects": {
+        "function.around": (
+            "fn (): void {}",
+            "async fn (): void {}",
+            'extern "m" fn cos(radians: f64): f64;',
+            "(p: f64): f64 => p * 2",
+        ),
+    },
 }
 
 # Captures that must land on a specific line of the sample, found by a marker
