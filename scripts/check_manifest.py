@@ -8,6 +8,7 @@ the extension ships, and the stale grammar-only wording is gone.
 
 from __future__ import annotations
 
+import json
 import pathlib
 import re
 import shutil
@@ -70,6 +71,10 @@ def main() -> int:
         locked.get("zed_extension_api") == "0.7.0",
         "Cargo.lock must pin zed_extension_api 0.7.0",
     )
+    check(
+        locked.get("zed_tandem") == cargo["package"]["version"],
+        "Cargo.lock zed_tandem version and Cargo.toml package version differ",
+    )
 
     grammar = extension.get("grammars", {}).get("tandem", {})
     check(
@@ -92,6 +97,33 @@ def main() -> int:
     check(config.get("name") == extension.get("name"), "config.toml name must match the manifest")
     check(config.get("grammar") == "tandem", "config.toml grammar must be tandem")
     check("tdm" in config.get("path_suffixes", []), "config.toml must claim the tdm suffix")
+
+    snippets_field = extension.get("snippets")
+    check(snippets_field is not None, "extension.toml must register the Tandem snippets")
+    snippet_paths = (
+        [snippets_field]
+        if isinstance(snippets_field, str)
+        else snippets_field if isinstance(snippets_field, list) else []
+    )
+    check(len(snippet_paths) > 0, "extension.toml snippets must name at least one file")
+    for relative in snippet_paths:
+        path = ROOT / relative
+        check(path.is_file(), f"snippets file {relative} does not exist")
+        if not path.is_file():
+            continue
+        check(
+            path.stem == config.get("name", "").lower(),
+            f"snippets file {relative} must be named after the language lowercased",
+        )
+        try:
+            snippets = json.loads(path.read_text())
+        except json.JSONDecodeError as error:
+            check(False, f"{relative} is not valid JSON: {error}")
+            continue
+        check(
+            isinstance(snippets, dict) and len(snippets) > 0,
+            f"{relative} must be a non-empty object of snippets",
+        )
 
     for name in QUERY_FILES:
         path = ROOT / f"languages/tdm/{name}.scm"
