@@ -105,10 +105,16 @@ the environment and the handshake as described above:
 
 - `binary.path` names the server to run and wins over `TANDEM_LSP`, `tdm-lsp`
   on `PATH` and the downloaded copy. Give an absolute path; `~` is not
-  expanded.
-- `binary.arguments` are appended to the server command: after the binary's
-  own arguments, or after the script path when the extension runs the
-  downloaded copy with Node.
+  expanded. Zed applies this setting itself: it starts the binary directly with
+  the worktree's shell environment plus `binary.env`, so the extension's
+  resolution, its `TANDEM_BIN` detection and the downloaded copy are not used.
+- `binary.arguments` replace the server command's arguments; they are not
+  appended. With `binary.path` or a `tdm-lsp` found on `PATH` the command has
+  no arguments of its own, so the list is passed to the server. With the
+  downloaded copy the command is `node <script>`, and replacing its arguments
+  would drop the script path, so the extension refuses a non-empty
+  `binary.arguments` with an error naming the conflict; install `tdm-lsp` on
+  `PATH` or set `binary.path` if you need to pass arguments.
 - `binary.env` is merged over the worktree's shell environment, so it can set
   `TANDEM_BIN` or anything else the server reads; a key set here replaces the
   same key from the shell.
@@ -119,7 +125,8 @@ the environment and the handshake as described above:
 
 `tdm-lsp` reads its compiler path from `TANDEM_BIN`, so `binary.env.TANDEM_BIN`
 moves the compiler without touching the shell environment; `binary.arguments`
-are passed through for a server that takes them.
+are passed through for a server that takes them, except with the downloaded
+copy, which refuses them.
 
 ## Formatter
 
