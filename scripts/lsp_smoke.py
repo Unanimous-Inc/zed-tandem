@@ -202,6 +202,15 @@ def main() -> int:
                     "initialize did not advertise documentFormattingProvider with "
                     "initializationOptions forwarded from lsp.tdm-lsp"
                 )
+            code_actions = capabilities.get("codeActionProvider")
+            if not code_actions:
+                errors.append("initialize did not advertise codeActionProvider")
+            elif isinstance(code_actions, dict) and "quickfix" not in code_actions.get(
+                "codeActionKinds", []
+            ):
+                errors.append(
+                    f"codeActionProvider does not offer the quickfix kind: {code_actions}"
+                )
             client.send({"method": "initialized", "params": {}})
             client.send(
                 {
