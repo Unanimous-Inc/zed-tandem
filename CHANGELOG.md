@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.16.0
+
+- `tdm-lsp` now answers `textDocument/prepareRename` and
+  `textDocument/rename`: with the cursor on a name, run `editor: rename` (`f2`
+  on macOS and Linux), type the new name and press `enter` to confirm; a local
+  binding or a parameter changes in the current file, a named import without an
+  alias changes the imported declaration and its uses in both files, and an
+  alias or a default import changes only the current file; an invalid new name
+  or an unknown name returns nothing
+- the provisioned server moves to tandem.nvim `c352684`, which adds
+  `renameProvider` with `prepareProvider`; `TANDEM_NVIM_REV`,
+  `TANDEM_NVIM_SHA256`, the CI workflow and the README name the new commit
+- `scripts/lsp_smoke.py` checks `renameProvider` and `prepareProvider`,
+  prepareRename for a local binding and an unknown name, rename for a local
+  binding, a function parameter, a named import in both files, an alias and a
+  default import only in the current file, an invalid new name and an unknown
+  name; `scripts/check_manifest.py` checks the smoke test exercises
+  `textDocument/prepareRename` and `textDocument/rename` and the README names
+  rename
+
 ## 0.15.0
 
 - `tdm-lsp` now answers `textDocument/inlayHint` with parameter-name hints

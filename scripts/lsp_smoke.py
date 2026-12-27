@@ -7,8 +7,8 @@ speaks the same LSP handshake Zed does and checks the answers the extension
 depends on:
 
 - initialize advertises formatting, the quickfix code actions, hover,
-  definition, references, document symbols, signature help and inlay hints,
-  with the `initializationOptions` the extension forwards from
+  definition, references, document symbols, signature help, inlay hints and
+  rename, with the `initializationOptions` the extension forwards from
   `lsp.tdm-lsp.initialization_options`;
 - `workspace/didChangeConfiguration`, which Zed sends with the workspace
   configuration the extension returns from `lsp.tdm-lsp.settings`, does not
@@ -41,7 +41,12 @@ depends on:
   a call — a local function, nested calls, an imported function and an `extern`
   function — skips a hint when the argument is already the parameter's name,
   adds none to a declaration, an unknown callee or a non-function, and returns
-  only the hints in the requested range.
+  only the hints in the requested range;
+- textDocument/prepareRename returns the identifier's range and placeholder, or
+  nothing for an unknown name, and textDocument/rename returns a workspace edit
+  for a local binding, a function parameter, a named import in both files, an
+  alias or default import only in the current file, and nothing for an invalid
+  new name or an unknown name.
 
 tdm-lsp is read from $TDM_LSP or PATH, and tandem from $TANDEM_BIN or PATH.
 """
@@ -224,6 +229,33 @@ INLAY_NON_FUNCTION_SOURCE = (
     '  value(1);\n'
     '}\n'
 )
+RENAME_SOURCE = (
+    'fn add(a: number, b: number): number { return a + b; }\n'
+    'const value = add(1, 2);\n'
+    'println(value);\n'
+)
+RENAME_UNKNOWN_SOURCE = 'fn main(): void { println(missing); }\n'
+RENAME_PARAMETER_SOURCE = (
+    'fn add(a: number, b: number): number {\n'
+    '  return a + b;\n'
+    '}\n'
+)
+RENAME_IMPORTED_SOURCE = 'export fn area(r: number): number { return r * r; }\n'
+RENAME_IMPORTING_SOURCE = (
+    'import { area } from "./lib/rename_geometry.tdm";\n'
+    'println(area(2));\n'
+)
+RENAME_ALIAS_SOURCE = (
+    'import { area as shape } from "./lib/rename_geometry.tdm";\n'
+    'println(shape(2));\n'
+)
+RENAME_DEFAULT_SOURCE = 'export default fn version(): string { return "1"; }\n'
+RENAME_DEFAULT_IMPORT_SOURCE = (
+    'import version from "./lib/rename_version.tdm";\n'
+    'println(version());\n'
+)
+RENAME_INVALID_SOURCE = 'const value = 1;\nprintln(value);\n'
+RENAME_UNKNOWN_NAME_SOURCE = 'println(missing);\n'
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -445,6 +477,44 @@ def inlay_hints(client: Client, request_id: int, uri: str, range: dict) -> dict:
     return client.wait_for(lambda m: m.get("id") == request_id)
 
 
+def prepare_rename(
+    client: Client, request_id: int, uri: str, line: int, character: int
+) -> dict:
+    client.send(
+        {
+            "id": request_id,
+            "method": "textDocument/prepareRename",
+            "params": {
+                "textDocument": {"uri": uri},
+                "position": {"line": line, "character": character},
+            },
+        }
+    )
+    return client.wait_for(lambda m: m.get("id") == request_id)
+
+
+def rename(
+    client: Client,
+    request_id: int,
+    uri: str,
+    line: int,
+    character: int,
+    new_name: str,
+) -> dict:
+    client.send(
+        {
+            "id": request_id,
+            "method": "textDocument/rename",
+            "params": {
+                "textDocument": {"uri": uri},
+                "position": {"line": line, "character": character},
+                "newName": new_name,
+            },
+        }
+    )
+    return client.wait_for(lambda m: m.get("id") == request_id)
+
+
 def apply_edit(text: str, edit: dict) -> str:
     lines = text.split("\n")
     start = edit["range"]["start"]
@@ -496,6 +566,16 @@ def main() -> int:
         inlay_declaration_file = root / "inlay_declaration.tdm"
         inlay_unknown_file = root / "inlay_unknown.tdm"
         inlay_non_function_file = root / "inlay_non_function.tdm"
+        rename_file = root / "rename.tdm"
+        rename_unknown_file = root / "rename_unknown.tdm"
+        rename_parameter_file = root / "rename_parameter.tdm"
+        rename_geometry = root / "lib" / "rename_geometry.tdm"
+        rename_importing_file = root / "rename_importing.tdm"
+        rename_alias_file = root / "rename_alias.tdm"
+        rename_version = root / "lib" / "rename_version.tdm"
+        rename_default_file = root / "rename_default.tdm"
+        rename_invalid_file = root / "rename_invalid.tdm"
+        rename_unknown_name_file = root / "rename_unknown_name.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -527,6 +607,16 @@ def main() -> int:
         inlay_declaration_file.write_text(INLAY_DECLARATION_SOURCE)
         inlay_unknown_file.write_text(INLAY_UNKNOWN_SOURCE)
         inlay_non_function_file.write_text(INLAY_NON_FUNCTION_SOURCE)
+        rename_file.write_text(RENAME_SOURCE)
+        rename_unknown_file.write_text(RENAME_UNKNOWN_SOURCE)
+        rename_parameter_file.write_text(RENAME_PARAMETER_SOURCE)
+        rename_geometry.write_text(RENAME_IMPORTED_SOURCE)
+        rename_importing_file.write_text(RENAME_IMPORTING_SOURCE)
+        rename_alias_file.write_text(RENAME_ALIAS_SOURCE)
+        rename_version.write_text(RENAME_DEFAULT_SOURCE)
+        rename_default_file.write_text(RENAME_DEFAULT_IMPORT_SOURCE)
+        rename_invalid_file.write_text(RENAME_INVALID_SOURCE)
+        rename_unknown_name_file.write_text(RENAME_UNKNOWN_NAME_SOURCE)
 
         client = Client(lsp)
         try:
@@ -584,6 +674,16 @@ def main() -> int:
                         )
             if not capabilities.get("inlayHintProvider"):
                 errors.append("initialize did not advertise inlayHintProvider")
+            rename_provider = capabilities.get("renameProvider")
+            if not rename_provider:
+                errors.append("initialize did not advertise renameProvider")
+            elif isinstance(rename_provider, dict) and not rename_provider.get(
+                "prepareProvider"
+            ):
+                errors.append(
+                    "renameProvider does not offer prepareRename: "
+                    f"{rename_provider}"
+                )
             client.send({"method": "initialized", "params": {}})
             client.send(
                 {
@@ -1397,6 +1497,227 @@ def main() -> int:
                 errors.append(
                     "inlay hints were not filtered to the requested range: "
                     f"{range_hints}"
+                )
+
+            rename_uri = rename_file.as_uri()
+            open_document(client, rename_uri, RENAME_SOURCE)
+            prepared = prepare_rename(client, 52, rename_uri, 1, 6).get("result")
+            if (
+                not prepared
+                or prepared.get("placeholder") != "value"
+                or prepared.get("range", {}).get("start")
+                != {"line": 1, "character": 6}
+                or prepared.get("range", {}).get("end")
+                != {"line": 1, "character": 11}
+            ):
+                errors.append(
+                    "prepareRename on the local binding did not return its range and "
+                    f"placeholder: {prepared}"
+                )
+            rename_unknown_uri = rename_unknown_file.as_uri()
+            open_document(client, rename_unknown_uri, RENAME_UNKNOWN_SOURCE)
+            unknown_prepared = prepare_rename(
+                client, 53, rename_unknown_uri, 0, 26
+            ).get("result")
+            if unknown_prepared is not None:
+                errors.append(
+                    f"prepareRename on an unknown name returned {unknown_prepared}"
+                )
+
+            local_rename = rename(client, 54, rename_uri, 1, 6, "total").get(
+                "result"
+            )
+            local_edits = (local_rename or {}).get("changes", {}).get(
+                rename_uri, []
+            )
+            if [
+                (
+                    edit.get("range", {}).get("start"),
+                    edit.get("range", {}).get("end"),
+                    edit.get("newText"),
+                )
+                for edit in local_edits
+            ] != [
+                (
+                    {"line": 1, "character": 6},
+                    {"line": 1, "character": 11},
+                    "total",
+                ),
+                (
+                    {"line": 2, "character": 8},
+                    {"line": 2, "character": 13},
+                    "total",
+                ),
+            ]:
+                errors.append(
+                    "rename on the local binding did not return the declaration and "
+                    f"use edits: {local_rename}"
+                )
+
+            rename_parameter_uri = rename_parameter_file.as_uri()
+            open_document(
+                client, rename_parameter_uri, RENAME_PARAMETER_SOURCE
+            )
+            parameter_rename = rename(
+                client, 55, rename_parameter_uri, 1, 9, "left"
+            ).get("result")
+            parameter_edits = (parameter_rename or {}).get("changes", {}).get(
+                rename_parameter_uri, []
+            )
+            if [
+                (
+                    edit.get("range", {}).get("start"),
+                    edit.get("range", {}).get("end"),
+                    edit.get("newText"),
+                )
+                for edit in parameter_edits
+            ] != [
+                (
+                    {"line": 0, "character": 7},
+                    {"line": 0, "character": 8},
+                    "left",
+                ),
+                (
+                    {"line": 1, "character": 9},
+                    {"line": 1, "character": 10},
+                    "left",
+                ),
+            ]:
+                errors.append(
+                    "rename on the parameter did not return the declaration and use "
+                    f"edits: {parameter_rename}"
+                )
+
+            rename_importing_uri = rename_importing_file.as_uri()
+            rename_geometry_uri = rename_geometry.as_uri()
+            open_document(
+                client, rename_importing_uri, RENAME_IMPORTING_SOURCE
+            )
+            imported_rename = rename(
+                client, 56, rename_importing_uri, 1, 8, "surface"
+            ).get("result")
+            imported_changes = (imported_rename or {}).get("changes", {})
+            imported_app_edits = imported_changes.get(rename_importing_uri, [])
+            imported_lib_edits = imported_changes.get(rename_geometry_uri, [])
+            if [
+                (
+                    edit.get("range", {}).get("start"),
+                    edit.get("range", {}).get("end"),
+                    edit.get("newText"),
+                )
+                for edit in imported_app_edits
+            ] != [
+                (
+                    {"line": 0, "character": 9},
+                    {"line": 0, "character": 13},
+                    "surface",
+                ),
+                (
+                    {"line": 1, "character": 8},
+                    {"line": 1, "character": 12},
+                    "surface",
+                ),
+            ] or [
+                (
+                    edit.get("range", {}).get("start"),
+                    edit.get("range", {}).get("end"),
+                    edit.get("newText"),
+                )
+                for edit in imported_lib_edits
+            ] != [
+                (
+                    {"line": 0, "character": 10},
+                    {"line": 0, "character": 14},
+                    "surface",
+                ),
+            ]:
+                errors.append(
+                    "rename on the imported function did not return the import, the "
+                    f"use and the declaration edits: {imported_rename}"
+                )
+
+            rename_alias_uri = rename_alias_file.as_uri()
+            open_document(client, rename_alias_uri, RENAME_ALIAS_SOURCE)
+            alias_rename = rename(
+                client, 57, rename_alias_uri, 1, 8, "form"
+            ).get("result")
+            alias_changes = (alias_rename or {}).get("changes", {})
+            alias_edits = alias_changes.get(rename_alias_uri, [])
+            if [
+                (
+                    edit.get("range", {}).get("start"),
+                    edit.get("range", {}).get("end"),
+                    edit.get("newText"),
+                )
+                for edit in alias_edits
+            ] != [
+                (
+                    {"line": 0, "character": 17},
+                    {"line": 0, "character": 22},
+                    "form",
+                ),
+                (
+                    {"line": 1, "character": 8},
+                    {"line": 1, "character": 13},
+                    "form",
+                ),
+            ] or alias_changes.get(rename_geometry_uri) is not None:
+                errors.append(
+                    "rename on the imported alias did not stay in the current file: "
+                    f"{alias_rename}"
+                )
+
+            rename_default_uri = rename_default_file.as_uri()
+            rename_version_uri = rename_version.as_uri()
+            open_document(client, rename_default_uri, RENAME_DEFAULT_IMPORT_SOURCE)
+            default_rename = rename(
+                client, 58, rename_default_uri, 1, 8, "release"
+            ).get("result")
+            default_changes = (default_rename or {}).get("changes", {})
+            default_edits = default_changes.get(rename_default_uri, [])
+            if [
+                (
+                    edit.get("range", {}).get("start"),
+                    edit.get("range", {}).get("end"),
+                    edit.get("newText"),
+                )
+                for edit in default_edits
+            ] != [
+                (
+                    {"line": 0, "character": 7},
+                    {"line": 0, "character": 14},
+                    "release",
+                ),
+                (
+                    {"line": 1, "character": 8},
+                    {"line": 1, "character": 15},
+                    "release",
+                ),
+            ] or default_changes.get(rename_version_uri) is not None:
+                errors.append(
+                    "rename on the default import did not stay in the current file: "
+                    f"{default_rename}"
+                )
+
+            rename_invalid_uri = rename_invalid_file.as_uri()
+            open_document(client, rename_invalid_uri, RENAME_INVALID_SOURCE)
+            invalid_rename = rename(
+                client, 59, rename_invalid_uri, 0, 6, "1bad"
+            ).get("result")
+            if invalid_rename is not None:
+                errors.append(
+                    f"rename with an invalid new name returned {invalid_rename}"
+                )
+            rename_unknown_name_uri = rename_unknown_name_file.as_uri()
+            open_document(
+                client, rename_unknown_name_uri, RENAME_UNKNOWN_NAME_SOURCE
+            )
+            unknown_rename = rename(
+                client, 60, rename_unknown_name_uri, 0, 8, "renamed"
+            ).get("result")
+            if unknown_rename is not None:
+                errors.append(
+                    f"rename on an unknown name returned {unknown_rename}"
                 )
         except TimeoutError as error:
             errors.append(str(error))
