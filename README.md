@@ -153,6 +153,23 @@ returns nothing outside a call or for a name that is not a function. Run the
 to show it automatically while inside parentheses, set `auto_signature_help`
 to `true` in `settings.json` (the default is `false`).
 
+`tdm-lsp` also answers `textDocument/inlayHint` with parameter-name hints
+(`a:`, `b:`) before each argument of a call to a local, imported or `extern`
+function, including nested calls. It skips a hint when the argument is already
+the parameter's name, adds none to a declaration, an unknown callee or a name
+that is not a function, and returns only the hints in the range Zed asks for.
+Zed's inlay hints are off by default; enable them in `settings.json` (the
+`zed: open settings` action opens the file), with `show_parameter_hints` on by
+default:
+
+```json
+{
+  "inlay_hints": {
+    "enabled": true
+  }
+}
+```
+
 ## Settings
 
 The extension honors Zed's `lsp.tdm-lsp` settings (`zed: open settings` opens
