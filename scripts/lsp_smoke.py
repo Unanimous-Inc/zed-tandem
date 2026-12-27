@@ -337,6 +337,7 @@ LINK_SEVERAL_SOURCE = (
 )
 LINK_MISSING_SOURCE = 'import { x } from "./missing.tdm";\n'
 LINK_SHARED_SOURCE = 'import { area, perimeter } from "./lib/link_geometry.tdm";\n'
+LINK_NONE_SOURCE = 'fn main(): void {}\n'
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -732,6 +733,7 @@ def main() -> int:
         link_several_file = root / "link_several.tdm"
         link_missing_file = root / "link_missing.tdm"
         link_shared_file = root / "link_shared.tdm"
+        link_none_file = root / "link_none.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -798,6 +800,7 @@ def main() -> int:
         link_several_file.write_text(LINK_SEVERAL_SOURCE)
         link_missing_file.write_text(LINK_MISSING_SOURCE)
         link_shared_file.write_text(LINK_SHARED_SOURCE)
+        link_none_file.write_text(LINK_NONE_SOURCE)
 
         client = Client(lsp)
         try:
@@ -2426,6 +2429,20 @@ def main() -> int:
                 errors.append(
                     "the shared document link did not target the imported file: "
                     f"{shared_links[0]}"
+                )
+
+            link_none_uri = link_none_file.as_uri()
+            open_document(client, link_none_uri, LINK_NONE_SOURCE)
+            none_links = document_links(client, 82, link_none_uri).get("result")
+            if none_links != []:
+                errors.append(
+                    f"document links in a file with no imports returned {none_links}"
+                )
+            link_absent_uri = (root / "link_absent.tdm").as_uri()
+            absent_links = document_links(client, 83, link_absent_uri).get("result")
+            if absent_links is not None:
+                errors.append(
+                    f"document links in a missing file returned {absent_links}"
                 )
         except TimeoutError as error:
             errors.append(str(error))
