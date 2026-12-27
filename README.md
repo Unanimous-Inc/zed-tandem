@@ -180,6 +180,14 @@ current file; a named import without an alias changes the imported declaration
 and its uses in both files; an alias or a default import changes only the
 current file. A new name that is not a valid identifier returns nothing.
 
+`tdm-lsp` also answers `textDocument/documentHighlight`, which Zed uses to
+highlight the occurrences of the name under the cursor as you move it — no
+action is needed; the highlight follows `lsp_highlight_debounce` (75 ms by
+default). The declaration is marked as a write and each use as a read, in the
+current file only: a local binding, a function parameter, a function and its
+call, a named import and an alias. An unknown name and a namespace import
+return nothing.
+
 ## Settings
 
 The extension honors Zed's `lsp.tdm-lsp` settings (`zed: open settings` opens
