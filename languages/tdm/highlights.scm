@@ -302,7 +302,6 @@
   "--"
   "=>"
   "..."
-  "?."
 ] @operator
 
 [
@@ -324,6 +323,7 @@
   ";"
   ":"
   "."
+  "?."
 ] @punctuation.delimiter
 
 (ternary_expression "?" @operator)
