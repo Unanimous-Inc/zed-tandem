@@ -220,6 +220,14 @@ def main() -> int:
         check(path.is_file(), f"missing query file {path.relative_to(ROOT)}")
         if path.is_file():
             check(path.read_text().strip() != "", f"{path.relative_to(ROOT)} is empty")
+    runnables = ROOT / "languages/tdm/runnables.scm"
+    if runnables.is_file():
+        query = runnables.read_text()
+        check("@run" in query, "languages/tdm/runnables.scm must capture @run")
+        check(
+            "tandem-run" in query,
+            "languages/tdm/runnables.scm must set the tandem-run tag",
+        )
     check(
         not (ROOT / "languages/tdm/injections.scm").exists(),
         "injections.scm must not exist: Zed requires a content capture in it and Tandem embeds no other language",
