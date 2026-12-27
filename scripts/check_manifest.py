@@ -451,6 +451,26 @@ def main() -> int:
             "parameter-name hints",
             "README must say the server returns parameter-name hints",
         ),
+        (
+            "editor: rename",
+            "README must say how to run rename in Zed",
+        ),
+        (
+            "textDocument/prepareRename",
+            "README must name textDocument/prepareRename",
+        ),
+        (
+            "textDocument/rename",
+            "README must name textDocument/rename",
+        ),
+        (
+            "workspace edit",
+            "README must say rename returns a workspace edit",
+        ),
+        (
+            "alias or a default import",
+            "README must say an alias or a default import changes only the current file",
+        ),
     ):
         check(phrase in readme_flat, why)
 
