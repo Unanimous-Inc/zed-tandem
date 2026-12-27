@@ -190,6 +190,7 @@ check out the pinned grammar and build its parser once per run.
 | `scripts/grammar.py` | checks out and builds the pinned grammar for the query and snippet checks |
 | `scripts/lsp_smoke.py` | speaks LSP to `tdm-lsp` over stdio |
 | `tests/sample.tdm` | the sample the query checks run against |
+| `.github/workflows/ci.yml` | runs `scripts/check.sh` on push and pull requests |
 
 There is no `injections.scm`: Tandem embeds no other language, and Zed requires
 a `@content` capture in an injections query, so an empty one only logs an error.

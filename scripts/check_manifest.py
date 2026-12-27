@@ -136,6 +136,19 @@ def main() -> int:
     )
 
     check(rev[:7] in readme, f"README does not name the pinned grammar commit {rev[:7]}")
+
+    source = (ROOT / "src/lib.rs").read_text()
+    server_pin = re.search(r'const TANDEM_NVIM_REV: &str = "([0-9a-f]{40})";', source)
+    check(
+        server_pin is not None,
+        "src/lib.rs must pin TANDEM_NVIM_REV to a 40-character commit sha",
+    )
+    tandem_nvim_rev = server_pin.group(1) if server_pin else ""
+    if tandem_nvim_rev:
+        check(
+            tandem_nvim_rev[:7] in readme,
+            f"README does not name the pinned tandem.nvim commit {tandem_nvim_rev[:7]}",
+        )
     for phrase in STALE_PHRASES:
         check(phrase not in readme, f"README still says {phrase!r}")
 
@@ -160,10 +173,44 @@ def main() -> int:
             for path in sorted((ROOT / directory).rglob("*"))
             if path.is_file()
         )
-    for path in ("extension.toml", "Cargo.toml", "Cargo.lock"):
+    for path in ("extension.toml", "Cargo.toml", "Cargo.lock", ".github/workflows/ci.yml"):
         shipped.append(path)
     for path in shipped:
         check(path in table, f"README file table does not list {path}")
+
+    workflow_path = ROOT / ".github/workflows/ci.yml"
+    check(workflow_path.is_file(), "missing .github/workflows/ci.yml")
+    workflow = workflow_path.read_text() if workflow_path.is_file() else ""
+    if workflow:
+        check(
+            re.search(r"^  push:\s*$", workflow, re.M) is not None,
+            "the workflow must run on push",
+        )
+        check(
+            re.search(r"^  pull_request:\s*$", workflow, re.M) is not None,
+            "the workflow must run on pull_request",
+        )
+        check(
+            "scripts/check.sh" in workflow,
+            "the workflow must run scripts/check.sh",
+        )
+        checkout = re.search(r"checkout --quiet ([0-9a-f]{40})", workflow)
+        check(
+            checkout is not None and checkout.group(1) == tandem_nvim_rev,
+            "the workflow's tandem.nvim checkout must match TANDEM_NVIM_REV in src/lib.rs",
+        )
+        check(
+            re.search(r"tree-sitter-cli@\d+\.\d+\.\d+", workflow) is not None,
+            "the workflow must pin tree-sitter-cli to a version",
+        )
+        tag = re.search(r"--branch (v\d+\.\d+\.\d+)", workflow)
+        version = re.search(r"Tandem (\d+\.\d+\.\d+)", readme)
+        check(
+            tag is not None
+            and version is not None
+            and tag.group(1) == f"v{version.group(1)}",
+            "the workflow's Tandem tag must match the Tandem version in the README",
+        )
 
     tandem = shutil.which("tandem")
     if tandem:
