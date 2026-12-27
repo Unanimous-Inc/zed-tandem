@@ -65,13 +65,15 @@
 "mut" @keyword
 
 [
-  "typeof"
-  "instanceof"
   "in"
   "of"
   "as"
   "delete"
 ] @keyword @keyword.operator
+
+(kind_expression "kind" @keyword @keyword.operator)
+
+(is_expression "is" @keyword @keyword.operator)
 
 (break_statement label: (identifier) @label)
 (continue_statement label: (identifier) @label)
@@ -125,6 +127,9 @@
 (generic_type
   name: (qualified_name (identifier) @type .))
 
+(qualified_type
+  (qualified_name (identifier) @type .))
+
 (new_expression
   constructor: (qualified_name (identifier) @constructor .))
 
@@ -138,6 +143,9 @@
 
 (method_definition
   name: (_) @function)
+
+(method_definition "get" @keyword)
+(method_definition "set" @keyword)
 
 (field_definition
   name: (_) @property)
@@ -162,6 +170,9 @@
 
 (object_assignment_pattern
   key: (identifier) @property)
+
+(shorthand_property_identifier_pattern
+  (identifier) @variable)
 
 (shorthand_property_identifier
   (property_identifier) @property)
