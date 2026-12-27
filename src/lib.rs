@@ -139,6 +139,39 @@ fn downloaded_command(
     })
 }
 
+/// Reads the compiler version from `tandem --version`, which prints
+/// `tandem 4.13.0`. Accepts a leading `v` and a pre-release or build suffix;
+/// returns the version token.
+fn parse_compiler_version(output: &str) -> Option<&str> {
+    for line in output.lines() {
+        for token in line.split_whitespace() {
+            let version = token.strip_prefix('v').unwrap_or(token);
+            if is_release_version(version) {
+                return Some(version);
+            }
+        }
+    }
+    None
+}
+
+/// Whether a token is `major.minor.patch` with an optional `-suffix` or
+/// `+suffix`.
+fn is_release_version(token: &str) -> bool {
+    let core = token
+        .split(|c| c == '-' || c == '+')
+        .next()
+        .unwrap_or(token);
+    let mut parts = core.split('.');
+    let (Some(major), Some(minor), Some(patch), None) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
+        return false;
+    };
+    [major, minor, patch]
+        .iter()
+        .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()))
+}
+
 /// The environment handed to the server: the worktree's shell environment,
 /// which is where the user's PATH lives (Zed spawns language servers without
 /// it), plus `TANDEM_BIN` when `tandem` is on that PATH and the user has not
@@ -481,6 +514,37 @@ mod tests {
         )
         .unwrap();
         assert_eq!(command.args, vec!["/work/tandem/tdm-lsp-1019a4e.mjs"]);
+    }
+
+    #[test]
+    fn the_pinned_compiler_version_is_a_release() {
+        assert!(is_release_version(TANDEM_VERSION), "{TANDEM_VERSION}");
+    }
+
+    #[test]
+    fn parse_compiler_version_reads_tandem_version() {
+        assert_eq!(parse_compiler_version("tandem 4.13.0\n"), Some("4.13.0"));
+    }
+
+    #[test]
+    fn parse_compiler_version_accepts_a_v_prefix_and_capital() {
+        assert_eq!(parse_compiler_version("Tandem v4.13.0"), Some("4.13.0"));
+    }
+
+    #[test]
+    fn parse_compiler_version_keeps_a_prerelease_suffix() {
+        assert_eq!(
+            parse_compiler_version("tandem 4.13.0-rc1"),
+            Some("4.13.0-rc1")
+        );
+    }
+
+    #[test]
+    fn parse_compiler_version_rejects_non_versions() {
+        assert_eq!(parse_compiler_version(""), None);
+        assert_eq!(parse_compiler_version("tandem"), None);
+        assert_eq!(parse_compiler_version("tandem 4.13"), None);
+        assert_eq!(parse_compiler_version("tandem 4.13.0.1"), None);
     }
 
     #[test]
