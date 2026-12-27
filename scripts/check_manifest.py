@@ -25,7 +25,15 @@ import sys
 import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-QUERY_FILES = ("highlights", "brackets", "indents", "folds", "outline", "runnables")
+QUERY_FILES = (
+    "highlights",
+    "brackets",
+    "indents",
+    "folds",
+    "outline",
+    "runnables",
+    "textobjects",
+)
 STALE_PHRASES = (
     "not wired here yet",
     "grammar-only extension",
