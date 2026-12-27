@@ -487,6 +487,30 @@ def main() -> int:
             "as a write and each use as a read",
             "README must say the declaration is a write and each use a read",
         ),
+        (
+            "textDocument/completion",
+            "README must name textDocument/completion",
+        ),
+        (
+            "editor: show completions",
+            "README must say how to open completions in Zed",
+        ),
+        (
+            "show_completions_on_input",
+            "README must name the show_completions_on_input setting",
+        ),
+        (
+            "Tandem keywords",
+            "README must say completion offers Tandem keywords",
+        ),
+        (
+            "a scoped declaration wins",
+            "README must say a scoped declaration wins on a name collision",
+        ),
+        (
+            "filtered by the identifier prefix",
+            "README must say completion items are filtered by the prefix before the cursor",
+        ),
     ):
         check(phrase in readme_flat, why)
 
@@ -513,6 +537,7 @@ def main() -> int:
         "textDocument/prepareRename",
         "textDocument/rename",
         "textDocument/documentHighlight",
+        "textDocument/completion",
         "hoverProvider",
         "definitionProvider",
         "referencesProvider",
@@ -521,6 +546,7 @@ def main() -> int:
         "inlayHintProvider",
         "renameProvider",
         "documentHighlightProvider",
+        "completionProvider",
     ):
         check(
             f'"{method}"' in smoke,

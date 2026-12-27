@@ -3,7 +3,8 @@
 Tandem (`.tdm`) support for [Zed](https://zed.dev): syntax highlighting,
 brackets, folds, indentation, an outline, snippets, diagnostics, quick fixes,
 hover, go-to-definition, references, document symbols, signature help, inlay
-hints, rename, document highlights and formatting through `tdm-lsp`.
+hints, rename, document highlights, completion and formatting through
+`tdm-lsp`.
 
 The tree-sitter grammar lives in
 [Unanimous-Inc/tandem-treesitter](https://github.com/Unanimous-Inc/tandem-treesitter)
@@ -13,8 +14,8 @@ extension. The language is Tandem,
 
 **Docs status:** documents the extension against Tandem 4.13.0,
 tandem-treesitter at `6f6f509` (the commit `extension.toml` pins) and
-tandem.nvim at `5bf5cea` (the commit `src/lib.rs` pins for provisioning),
-checked at `a9027fb`.
+tandem.nvim at `d646566` (the commit `src/lib.rs` pins for provisioning),
+checked at `0001e95`.
 
 ## Install
 
@@ -59,13 +60,13 @@ The extension finds the server in this order:
 1. `TANDEM_LSP`, when it names a path.
 2. `tdm-lsp` on the worktree's `PATH`.
 3. Otherwise it downloads `bin/tdm-lsp.mjs` from tandem.nvim at the commit
-   `src/lib.rs` pins (`5bf5cea`) into its working directory, once per pinned
+   `src/lib.rs` pins (`d646566`) into its working directory, once per pinned
    commit, checks it against the pinned sha256, and runs it with Zed's Node (or
    `node` on `PATH`). The first start needs network access; a download that
    does not match the digest is refused and removed, and the log names both
    digests.
 
-The provisioned `tdm-lsp` is pinned to tandem.nvim `5bf5cea`, which was written
+The provisioned `tdm-lsp` is pinned to tandem.nvim `d646566`, which was written
 for Tandem 4.13.0. When the extension uses the downloaded copy it runs
 `tandem --version` (the compiler from `TANDEM_BIN`, or `tandem` on the
 worktree's `PATH`) and refuses a compiler that reports a different release,
@@ -187,6 +188,17 @@ default). The declaration is marked as a write and each use as a read, in the
 current file only: a local binding, a function parameter, a function and its
 call, a named import and an alias. An unknown name and a namespace import
 return nothing.
+
+`tdm-lsp` also answers `textDocument/completion` with the declarations in
+scope — top-level declarations and the enclosing function's parameters and
+locals — imported bindings and Tandem keywords. Each item carries its
+completion kind and a detail line with the declaration signature, the import
+source or `keyword`; a scoped declaration wins when a name collides with a
+top-level one, and items are filtered by the identifier prefix before the
+cursor. A missing file returns nothing. Zed shows completions as you type
+(`show_completions_on_input` is `true` by default); run the **`editor: show
+completions`** action (`ctrl-space` on macOS and Linux) to open the menu
+yourself.
 
 ## Settings
 
@@ -360,7 +372,7 @@ parts that live in this repository.
     ```toml
     [tandem]
     submodule = "extensions/tandem"
-    version = "0.17.0"
+    version = "0.18.0"
     ```
 
   - Run `pnpm sort-extensions` so `extensions.toml` and `.gitmodules` are
@@ -399,7 +411,8 @@ parts that live in this repository.
   format and every snippet body parses with the pinned grammar.
 - `scripts/lsp_smoke.py` — `tdm-lsp` answers initialize, diagnostics,
   formatting, code actions, hover, definition, references, document symbols,
-  signature help, inlay hints, rename and document highlights over stdio,
+  signature help, inlay hints, rename, document highlights and completion over
+  stdio,
   including the format-on-save sequence (didOpen, didChange, didSave, formatting
   the buffer text), the quick fixes for an unused binding and a missing
   semicolon (applied and re-checked), hover and definition in the same file and
@@ -417,9 +430,14 @@ parts that live in this repository.
   default import only in the current file, an invalid new name and an unknown
   name, document highlights for a local binding, a function parameter, an
   imported function, an alias, a use and a function declaration (and nothing
-  for an unknown name or a namespace import), and the initialization options
-  and workspace configuration the extension forwards. Needs `tdm-lsp` and
-  `tandem` on `PATH` (`TDM_LSP` and `TANDEM_BIN` override them).
+  for an unknown name or a namespace import), completion for declarations in
+  the current file (a function, a constant and parameters), imported bindings
+  (an alias and a default import), keywords, prefix filtering, a scoped
+  declaration winning on a name collision, a namespace import and an `extern`
+  function (and nothing for a missing file or an unmatched prefix), and the
+  initialization options and workspace configuration the extension forwards.
+  Needs `tdm-lsp` and `tandem` on `PATH` (`TDM_LSP` and `TANDEM_BIN` override
+  them).
 
 `scripts/grammar.py` is the shared helper the query and snippet checks use to
 check out the pinned grammar and build its parser once per run.
@@ -454,7 +472,7 @@ the gates.
 | `scripts/check_queries.py` | compiles every query against the pinned grammar and checks the captures on the sample |
 | `scripts/check_snippets.py` | validates the snippets file and parses every snippet body with the pinned grammar |
 | `scripts/grammar.py` | checks out and builds the pinned grammar for the query and snippet checks |
-| `scripts/lsp_smoke.py` | speaks LSP to `tdm-lsp` over stdio, including the format-on-save sequence, the quick fixes, hover, definition, references, document symbols, signature help, inlay hints, rename and document highlights |
+| `scripts/lsp_smoke.py` | speaks LSP to `tdm-lsp` over stdio, including the format-on-save sequence, the quick fixes, hover, definition, references, document symbols, signature help, inlay hints, rename, document highlights and completion |
 | `tests/sample.tdm` | the sample the query checks run against, covering the 4.13 and 6f6f509 syntax |
 | `.github/workflows/ci.yml` | runs `scripts/check.sh` on push and pull requests |
 | `CHANGELOG.md` | what changed in each extension version |

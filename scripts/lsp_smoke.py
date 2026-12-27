@@ -7,9 +7,9 @@ speaks the same LSP handshake Zed does and checks the answers the extension
 depends on:
 
 - initialize advertises formatting, the quickfix code actions, hover,
-  definition, references, document symbols, signature help, inlay hints, rename
-  and document highlights, with the `initializationOptions` the extension
-  forwards from `lsp.tdm-lsp.initialization_options`;
+  definition, references, document symbols, signature help, inlay hints, rename,
+  document highlights and completion, with the `initializationOptions` the
+  extension forwards from `lsp.tdm-lsp.initialization_options`;
 - `workspace/didChangeConfiguration`, which Zed sends with the workspace
   configuration the extension returns from `lsp.tdm-lsp.settings`, does not
   disturb the server;
@@ -51,7 +51,14 @@ depends on:
   cursor as a write and each use as a read — a local binding, a function
   parameter, a function and its call, a named import and an alias — in the
   current file only, and returns nothing for an unknown name or a namespace
-  import.
+  import;
+- textDocument/completion returns the declarations in scope — top-level
+  declarations and the enclosing function's parameters and locals — imported
+  bindings and Tandem keywords, each with its completion kind and a detail
+  line (the declaration signature, the import source or `keyword`); a scoped
+  declaration wins on a name collision, items are filtered by the identifier
+  prefix before the cursor, a missing file returns nothing and an unmatched
+  prefix returns an empty list.
 
 tdm-lsp is read from $TDM_LSP or PATH, and tandem from $TANDEM_BIN or PATH.
 """
@@ -290,6 +297,29 @@ HIGHLIGHT_NAMESPACE_SOURCE = (
     'import * as geo from "./lib/highlight_geometry.tdm";\n'
     'println(geo);\n'
 )
+COMPLETION_SOURCE = (
+    'fn add(a: number, b: number): number { return a + b; }\n'
+    'const value = add(1, 2);\n'
+)
+COMPLETION_IMPORTED_SOURCE = 'export fn area(r: number): number { return r * r; }\n'
+COMPLETION_DEFAULT_SOURCE = 'export default fn version(): string { return "1"; }\n'
+COMPLETION_IMPORTING_SOURCE = (
+    'import { area as shape } from "./lib/completion_geometry.tdm";\n'
+    'import version from "./lib/completion_version.tdm";\n'
+    'println(shape(2));\n'
+)
+COMPLETION_EMPTY_SOURCE = ""
+COMPLETION_PREFIX_SOURCE = 'const value = 1;\n'
+COMPLETION_COLLISION_SOURCE = (
+    'fn f(value: number): number { return value; }\n'
+    'const value = 2;\n'
+)
+COMPLETION_NAMESPACE_SOURCE = (
+    'import * as geo from "./lib/completion_geometry.tdm";\n'
+    'println(geo);\n'
+)
+COMPLETION_EXTERN_SOURCE = 'extern fn puts(s: string);\n'
+COMPLETION_NO_MATCH_SOURCE = 'const value = 1; // zz\n'
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -565,6 +595,29 @@ def document_highlights(
     return client.wait_for(lambda m: m.get("id") == request_id)
 
 
+def completion(
+    client: Client, request_id: int, uri: str, line: int, character: int
+) -> dict:
+    client.send(
+        {
+            "id": request_id,
+            "method": "textDocument/completion",
+            "params": {
+                "textDocument": {"uri": uri},
+                "position": {"line": line, "character": character},
+            },
+        }
+    )
+    return client.wait_for(lambda m: m.get("id") == request_id)
+
+
+def completion_item(items: list[dict], label: str) -> dict | None:
+    for item in items or []:
+        if item.get("label") == label:
+            return item
+    return None
+
+
 def apply_edit(text: str, edit: dict) -> str:
     lines = text.split("\n")
     start = edit["range"]["start"]
@@ -635,6 +688,16 @@ def main() -> int:
         highlight_declaration_file = root / "highlight_declaration.tdm"
         highlight_unknown_file = root / "highlight_unknown.tdm"
         highlight_namespace_file = root / "highlight_namespace.tdm"
+        completion_file = root / "completion.tdm"
+        completion_geometry = root / "lib" / "completion_geometry.tdm"
+        completion_version = root / "lib" / "completion_version.tdm"
+        completion_importing_file = root / "completion_importing.tdm"
+        completion_empty_file = root / "completion_empty.tdm"
+        completion_prefix_file = root / "completion_prefix.tdm"
+        completion_collision_file = root / "completion_collision.tdm"
+        completion_namespace_file = root / "completion_namespace.tdm"
+        completion_extern_file = root / "completion_extern.tdm"
+        completion_no_match_file = root / "completion_no_match.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -685,6 +748,16 @@ def main() -> int:
         highlight_declaration_file.write_text(HIGHLIGHT_DECLARATION_SOURCE)
         highlight_unknown_file.write_text(HIGHLIGHT_UNKNOWN_SOURCE)
         highlight_namespace_file.write_text(HIGHLIGHT_NAMESPACE_SOURCE)
+        completion_file.write_text(COMPLETION_SOURCE)
+        completion_geometry.write_text(COMPLETION_IMPORTED_SOURCE)
+        completion_version.write_text(COMPLETION_DEFAULT_SOURCE)
+        completion_importing_file.write_text(COMPLETION_IMPORTING_SOURCE)
+        completion_empty_file.write_text(COMPLETION_EMPTY_SOURCE)
+        completion_prefix_file.write_text(COMPLETION_PREFIX_SOURCE)
+        completion_collision_file.write_text(COMPLETION_COLLISION_SOURCE)
+        completion_namespace_file.write_text(COMPLETION_NAMESPACE_SOURCE)
+        completion_extern_file.write_text(COMPLETION_EXTERN_SOURCE)
+        completion_no_match_file.write_text(COMPLETION_NO_MATCH_SOURCE)
 
         client = Client(lsp)
         try:
@@ -756,6 +829,8 @@ def main() -> int:
                 errors.append(
                     "initialize did not advertise documentHighlightProvider"
                 )
+            if not capabilities.get("completionProvider"):
+                errors.append("initialize did not advertise completionProvider")
             client.send({"method": "initialized", "params": {}})
             client.send(
                 {
@@ -1995,6 +2070,236 @@ def main() -> int:
                 errors.append(
                     "document highlights on a namespace import returned "
                     f"{namespace_highlights}"
+                )
+
+            completion_uri = completion_file.as_uri()
+            open_document(client, completion_uri, COMPLETION_SOURCE)
+            declarations_completion = completion(
+                client, 69, completion_uri, 0, 39
+            ).get("result")
+            if not isinstance(declarations_completion, dict):
+                errors.append(
+                    "completion in the current file returned "
+                    f"{declarations_completion}"
+                )
+            else:
+                if declarations_completion.get("isIncomplete") is not False:
+                    errors.append(
+                        "completion in the current file is incomplete: "
+                        f"{declarations_completion}"
+                    )
+                items = declarations_completion.get("items", [])
+                add_item = completion_item(items, "add")
+                if (
+                    add_item is None
+                    or add_item.get("kind") != 3
+                    or "fn add" not in add_item.get("detail", "")
+                ):
+                    errors.append(
+                        "completion did not offer the function with its "
+                        f"signature: {add_item}"
+                    )
+                value_item = completion_item(items, "value")
+                if value_item is None or value_item.get("kind") != 21:
+                    errors.append(
+                        "completion did not offer the constant with its kind: "
+                        f"{value_item}"
+                    )
+                for parameter in ("a", "b"):
+                    parameter_item = completion_item(items, parameter)
+                    if (
+                        parameter_item is None
+                        or parameter_item.get("kind") != 6
+                        or parameter_item.get("detail") != f"{parameter}: number"
+                    ):
+                        errors.append(
+                            "completion did not offer the parameter "
+                            f"{parameter}: {parameter_item}"
+                        )
+
+            completion_importing_uri = completion_importing_file.as_uri()
+            open_document(
+                client, completion_importing_uri, COMPLETION_IMPORTING_SOURCE
+            )
+            imported_completion = completion(
+                client, 70, completion_importing_uri, 2, 0
+            ).get("result")
+            if not isinstance(imported_completion, dict):
+                errors.append(
+                    f"completion with imports returned {imported_completion}"
+                )
+            else:
+                items = imported_completion.get("items", [])
+                shape_item = completion_item(items, "shape")
+                if (
+                    shape_item is None
+                    or shape_item.get("kind") != 3
+                    or shape_item.get("detail")
+                    != "from ./lib/completion_geometry.tdm"
+                ):
+                    errors.append(
+                        "completion did not offer the imported alias with its "
+                        f"source: {shape_item}"
+                    )
+                version_item = completion_item(items, "version")
+                if (
+                    version_item is None
+                    or version_item.get("kind") != 3
+                    or version_item.get("detail")
+                    != "from ./lib/completion_version.tdm"
+                ):
+                    errors.append(
+                        "completion did not offer the default import with its "
+                        f"source: {version_item}"
+                    )
+                if completion_item(items, "area") is not None:
+                    errors.append(
+                        "completion offered the imported name instead of the "
+                        f"local alias: {completion_item(items, 'area')}"
+                    )
+
+            completion_empty_uri = completion_empty_file.as_uri()
+            open_document(client, completion_empty_uri, COMPLETION_EMPTY_SOURCE)
+            keyword_completion = completion(
+                client, 71, completion_empty_uri, 0, 0
+            ).get("result")
+            if not isinstance(keyword_completion, dict):
+                errors.append(
+                    f"completion in an empty file returned {keyword_completion}"
+                )
+            else:
+                items = keyword_completion.get("items", [])
+                for keyword in ("fn", "const", "return"):
+                    keyword_item = completion_item(items, keyword)
+                    if (
+                        keyword_item is None
+                        or keyword_item.get("kind") != 14
+                        or keyword_item.get("detail") != "keyword"
+                    ):
+                        errors.append(
+                            f"completion did not offer the keyword {keyword}: "
+                            f"{keyword_item}"
+                        )
+
+            completion_prefix_uri = completion_prefix_file.as_uri()
+            open_document(
+                client, completion_prefix_uri, COMPLETION_PREFIX_SOURCE
+            )
+            prefix_completion = completion(
+                client, 72, completion_prefix_uri, 0, 8
+            ).get("result")
+            if not isinstance(prefix_completion, dict):
+                errors.append(
+                    f"completion with a prefix returned {prefix_completion}"
+                )
+            else:
+                items = prefix_completion.get("items", [])
+                if [item.get("label") for item in items] != ["value"]:
+                    errors.append(
+                        "completion did not filter by the prefix before the "
+                        f"cursor: {items}"
+                    )
+
+            completion_collision_uri = completion_collision_file.as_uri()
+            open_document(
+                client, completion_collision_uri, COMPLETION_COLLISION_SOURCE
+            )
+            collision_completion = completion(
+                client, 73, completion_collision_uri, 0, 20
+            ).get("result")
+            if not isinstance(collision_completion, dict):
+                errors.append(
+                    f"completion with a name collision returned {collision_completion}"
+                )
+            else:
+                matches = [
+                    item
+                    for item in collision_completion.get("items", [])
+                    if item.get("label") == "value"
+                ]
+                if (
+                    len(matches) != 1
+                    or matches[0].get("kind") != 6
+                    or matches[0].get("detail") != "value: number"
+                ):
+                    errors.append(
+                        "completion did not prefer the scoped declaration on a "
+                        f"name collision: {matches}"
+                    )
+
+            completion_namespace_uri = completion_namespace_file.as_uri()
+            open_document(
+                client, completion_namespace_uri, COMPLETION_NAMESPACE_SOURCE
+            )
+            namespace_completion = completion(
+                client, 74, completion_namespace_uri, 1, 0
+            ).get("result")
+            if not isinstance(namespace_completion, dict):
+                errors.append(
+                    f"completion with a namespace import returned {namespace_completion}"
+                )
+            else:
+                geo_item = completion_item(
+                    namespace_completion.get("items", []), "geo"
+                )
+                if (
+                    geo_item is None
+                    or geo_item.get("kind") != 9
+                    or geo_item.get("detail") != "from ./lib/completion_geometry.tdm"
+                ):
+                    errors.append(
+                        "completion did not offer the namespace import as a "
+                        f"module with its source: {geo_item}"
+                    )
+
+            completion_extern_uri = completion_extern_file.as_uri()
+            open_document(
+                client, completion_extern_uri, COMPLETION_EXTERN_SOURCE
+            )
+            extern_completion = completion(
+                client, 75, completion_extern_uri, 0, 0
+            ).get("result")
+            if not isinstance(extern_completion, dict):
+                errors.append(
+                    f"completion with an extern function returned {extern_completion}"
+                )
+            else:
+                puts_item = completion_item(
+                    extern_completion.get("items", []), "puts"
+                )
+                if (
+                    puts_item is None
+                    or puts_item.get("kind") != 3
+                    or "extern fn puts" not in puts_item.get("detail", "")
+                ):
+                    errors.append(
+                        "completion did not offer the extern function with its "
+                        f"signature: {puts_item}"
+                    )
+
+            completion_missing_uri = (root / "completion_missing.tdm").as_uri()
+            missing_completion = completion(
+                client, 76, completion_missing_uri, 0, 0
+            ).get("result")
+            if missing_completion is not None:
+                errors.append(
+                    f"completion in a missing file returned {missing_completion}"
+                )
+
+            completion_no_match_uri = completion_no_match_file.as_uri()
+            open_document(
+                client, completion_no_match_uri, COMPLETION_NO_MATCH_SOURCE
+            )
+            no_match_completion = completion(
+                client, 77, completion_no_match_uri, 0, 22
+            ).get("result")
+            if (
+                not isinstance(no_match_completion, dict)
+                or no_match_completion.get("items") != []
+            ):
+                errors.append(
+                    "completion with no matching prefix did not return an empty "
+                    f"list: {no_match_completion}"
                 )
         except TimeoutError as error:
             errors.append(str(error))
