@@ -1378,6 +1378,26 @@ def main() -> int:
                     "inlay hints on a non-function callee returned "
                     f"{non_function_hints}"
                 )
+
+            range_hints = inlay_hints(
+                client,
+                51,
+                inlay_uri,
+                {
+                    "start": {"line": 1, "character": 20},
+                    "end": {"line": 1, "character": 23},
+                },
+            ).get("result")
+            if (
+                not range_hints
+                or len(range_hints) != 1
+                or range_hints[0].get("position") != {"line": 1, "character": 21}
+                or range_hints[0].get("label") != "b:"
+            ):
+                errors.append(
+                    "inlay hints were not filtered to the requested range: "
+                    f"{range_hints}"
+                )
         except TimeoutError as error:
             errors.append(str(error))
         finally:
