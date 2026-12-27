@@ -395,6 +395,30 @@ def main() -> int:
             "resolves to its declaration in the imported file",
             "README must say an imported name resolves to its declaration in the imported file",
         ),
+        (
+            "editor: find all references",
+            "README must say how to run references in Zed",
+        ),
+        (
+            "document symbols",
+            "README must mention document symbols",
+        ),
+        (
+            "document_symbols",
+            "README must name the document_symbols setting for LSP document symbols",
+        ),
+        (
+            "outline: toggle",
+            "README must say how to open the outline in Zed",
+        ),
+        (
+            "outline panel: toggle focus",
+            "README must say how to open the outline panel in Zed",
+        ),
+        (
+            "parameters as children",
+            "README must say a function's parameters are document symbol children",
+        ),
     ):
         check(phrase in readme_flat, why)
 
@@ -414,8 +438,12 @@ def main() -> int:
         "codeActionProvider",
         "textDocument/hover",
         "textDocument/definition",
+        "textDocument/references",
+        "textDocument/documentSymbol",
         "hoverProvider",
         "definitionProvider",
+        "referencesProvider",
+        "documentSymbolProvider",
     ):
         check(
             f'"{method}"' in smoke,

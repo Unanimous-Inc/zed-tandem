@@ -2,7 +2,8 @@
 
 Tandem (`.tdm`) support for [Zed](https://zed.dev): syntax highlighting,
 brackets, folds, indentation, an outline, snippets, diagnostics, quick fixes,
-hover, go-to-definition and formatting through `tdm-lsp`.
+hover, go-to-definition, references, document symbols and formatting through
+`tdm-lsp`.
 
 The tree-sitter grammar lives in
 [Unanimous-Inc/tandem-treesitter](https://github.com/Unanimous-Inc/tandem-treesitter)
@@ -13,7 +14,7 @@ extension. The language is Tandem,
 **Docs status:** documents the extension against Tandem 4.13.0,
 tandem-treesitter at `6f6f509` (the commit `extension.toml` pins) and
 tandem.nvim at `b779968` (the commit `src/lib.rs` pins for provisioning),
-checked at `e358d17`.
+checked at `458d4e3`.
 
 ## Install
 
@@ -115,6 +116,34 @@ the default export, and the hover names the file it came from. Run the
 **`editor: hover`** action (`cmd-k cmd-i` on macOS, `ctrl-k ctrl-i` on Linux)
 for hover and **`editor: go to definition`** (`f12` on both) for definition;
 both do nothing for a name with no declaration.
+
+`tdm-lsp` also answers references. Run the **`editor: find all references`**
+action (`alt-shift-f12` on both macOS and Linux) with the cursor on a name to
+list its declaration and every use — a local binding, a function parameter, a
+function or a constant — in the current file and in the files that import it.
+A name with no declaration returns nothing.
+
+`tdm-lsp` also answers `textDocument/documentSymbol` with the file's
+functions, classes, interfaces, enums, type aliases, `extern` functions and
+`let`/`const` bindings, each with its declaration range and the name's
+selection range, and a function's parameters as children. Zed's outline and
+breadcrumbs use the tree-sitter outline query by default; to use the server's
+symbols instead, set `document_symbols` to `"on"` in `settings.json` (the
+`zed: open settings` action opens the file), either globally or for Tandem:
+
+```json
+{
+  "languages": {
+    "Tandem": {
+      "document_symbols": "on"
+    }
+  }
+}
+```
+
+The outline is the **`outline: toggle`** action (`cmd-shift-o` on macOS,
+`ctrl-shift-o` on Linux); the outline panel is **`outline panel: toggle
+focus`** (`cmd-shift-b` on macOS, `ctrl-shift-b` on Linux).
 
 ## Settings
 
@@ -288,7 +317,7 @@ parts that live in this repository.
     ```toml
     [tandem]
     submodule = "extensions/tandem"
-    version = "0.12.0"
+    version = "0.13.0"
     ```
 
   - Run `pnpm sort-extensions` so `extensions.toml` and `.gitmodules` are
@@ -326,13 +355,16 @@ parts that live in this repository.
 - `scripts/check_snippets.py` — the snippets file is valid JSON in Zed's snippet
   format and every snippet body parses with the pinned grammar.
 - `scripts/lsp_smoke.py` — `tdm-lsp` answers initialize, diagnostics,
-  formatting, code actions, hover and definition over stdio, including the
-  format-on-save sequence (didOpen, didChange, didSave, formatting the buffer
-  text), the quick fixes for an unused binding and a missing semicolon (applied
-  and re-checked), hover and definition in the same file and across named and
-  default imports, and the initialization options and workspace configuration
-  the extension forwards. Needs `tdm-lsp` and `tandem` on `PATH` (`TDM_LSP`
-  and `TANDEM_BIN` override them).
+  formatting, code actions, hover, definition, references and document symbols
+  over stdio, including the format-on-save sequence (didOpen, didChange,
+  didSave, formatting the buffer text), the quick fixes for an unused binding
+  and a missing semicolon (applied and re-checked), hover and definition in the
+  same file and across named and default imports, references for a local
+  binding, a function parameter, an imported function and constant and an
+  unknown name, document symbols with their kinds, ranges and parameter
+  children (and for an empty and a missing file), and the initialization
+  options and workspace configuration the extension forwards. Needs `tdm-lsp`
+  and `tandem` on `PATH` (`TDM_LSP` and `TANDEM_BIN` override them).
 
 `scripts/grammar.py` is the shared helper the query and snippet checks use to
 check out the pinned grammar and build its parser once per run.
@@ -367,7 +399,7 @@ the gates.
 | `scripts/check_queries.py` | compiles every query against the pinned grammar and checks the captures on the sample |
 | `scripts/check_snippets.py` | validates the snippets file and parses every snippet body with the pinned grammar |
 | `scripts/grammar.py` | checks out and builds the pinned grammar for the query and snippet checks |
-| `scripts/lsp_smoke.py` | speaks LSP to `tdm-lsp` over stdio, including the format-on-save sequence, the quick fixes, hover and definition |
+| `scripts/lsp_smoke.py` | speaks LSP to `tdm-lsp` over stdio, including the format-on-save sequence, the quick fixes, hover, definition, references and document symbols |
 | `tests/sample.tdm` | the sample the query checks run against, covering the 4.13 and 6f6f509 syntax |
 | `.github/workflows/ci.yml` | runs `scripts/check.sh` on push and pull requests |
 | `CHANGELOG.md` | what changed in each extension version |

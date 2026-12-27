@@ -6,9 +6,9 @@ settings and runs it; everything else is the server's contract. This script
 speaks the same LSP handshake Zed does and checks the answers the extension
 depends on:
 
-- initialize advertises formatting, the quickfix code actions, hover and
-  definition, with the `initializationOptions` the extension forwards from
-  `lsp.tdm-lsp.initialization_options`;
+- initialize advertises formatting, the quickfix code actions, hover,
+  definition, references and document symbols, with the `initializationOptions`
+  the extension forwards from `lsp.tdm-lsp.initialization_options`;
 - `workspace/didChangeConfiguration`, which Zed sends with the workspace
   configuration the extension returns from `lsp.tdm-lsp.settings`, does not
   disturb the server;
@@ -23,7 +23,15 @@ depends on:
   applying each edit and saving clears the diagnostic;
 - textDocument/hover shows the declaration of the name under the cursor and
   textDocument/definition returns its location, in the same file and across
-  named and default imports.
+  named and default imports;
+- textDocument/references returns the declaration and every use of the name
+  under the cursor — a local binding, a function parameter, a function or a
+  constant — in the same file and across imports, and nothing for an unknown
+  name;
+- textDocument/documentSymbol lists the file's functions, classes, interfaces,
+  enums, type aliases, `extern` functions and `let`/`const` bindings with their
+  kinds, declaration and name ranges and function parameters as children, an
+  empty list for an empty file and nothing for a missing file.
 
 tdm-lsp is read from $TDM_LSP or PATH, and tandem from $TANDEM_BIN or PATH.
 """
@@ -84,6 +92,40 @@ IMPORTING_SOURCE = (
     'println(area(2) + PI);\n'
     'println(version());\n'
 )
+SYMBOLS_SOURCE = (
+    'fn add(a: number, b: number): number {\n'
+    '  const total = a + b;\n'
+    '  return total;\n'
+    '}\n'
+    'class Vec {\n'
+    '  x: number;\n'
+    '}\n'
+    'interface Shape {\n'
+    '  area(): number;\n'
+    '}\n'
+    'enum Color {\n'
+    '  Red,\n'
+    '}\n'
+    'type Point = { x: number, y: number };\n'
+    'extern fn puts(s: string): void;\n'
+    'const PI: number = 3.14;\n'
+    'let count: number = 0;\n'
+)
+RANGES_SOURCE = (
+    'fn add(a: number): number {\n'
+    '  return a;\n'
+    '}\n'
+    'class Vec {\n'
+    '  x: number;\n'
+    '}\n'
+    'const PI: number = 3.14;\n'
+)
+PARAMETERS_SOURCE = (
+    'fn add(a: number, b: number): number {\n'
+    '  return a + b;\n'
+    '}\n'
+)
+EMPTY_SOURCE = ''
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -242,6 +284,39 @@ def definition(client: Client, request_id: int, uri: str, line: int, character: 
     return client.wait_for(lambda m: m.get("id") == request_id)
 
 
+def references(
+    client: Client,
+    request_id: int,
+    uri: str,
+    line: int,
+    character: int,
+    include_declaration: bool = True,
+) -> dict:
+    client.send(
+        {
+            "id": request_id,
+            "method": "textDocument/references",
+            "params": {
+                "textDocument": {"uri": uri},
+                "position": {"line": line, "character": character},
+                "context": {"includeDeclaration": include_declaration},
+            },
+        }
+    )
+    return client.wait_for(lambda m: m.get("id") == request_id)
+
+
+def document_symbols(client: Client, request_id: int, uri: str) -> dict:
+    client.send(
+        {
+            "id": request_id,
+            "method": "textDocument/documentSymbol",
+            "params": {"textDocument": {"uri": uri}},
+        }
+    )
+    return client.wait_for(lambda m: m.get("id") == request_id)
+
+
 def apply_edit(text: str, edit: dict) -> str:
     lines = text.split("\n")
     start = edit["range"]["start"]
@@ -272,6 +347,10 @@ def main() -> int:
         hover_file = root / "hover.tdm"
         geometry = root / "lib" / "geometry.tdm"
         importing = root / "importing.tdm"
+        symbols_file = root / "symbols.tdm"
+        ranges_file = root / "ranges.tdm"
+        parameters_file = root / "parameters.tdm"
+        empty_file = root / "empty.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -282,6 +361,10 @@ def main() -> int:
         geometry.parent.mkdir(parents=True, exist_ok=True)
         geometry.write_text(IMPORTED_SOURCE)
         importing.write_text(IMPORTING_SOURCE)
+        symbols_file.write_text(SYMBOLS_SOURCE)
+        ranges_file.write_text(RANGES_SOURCE)
+        parameters_file.write_text(PARAMETERS_SOURCE)
+        empty_file.write_text(EMPTY_SOURCE)
 
         client = Client(lsp)
         try:
@@ -318,6 +401,10 @@ def main() -> int:
                 errors.append("initialize did not advertise hoverProvider")
             if not capabilities.get("definitionProvider"):
                 errors.append("initialize did not advertise definitionProvider")
+            if not capabilities.get("referencesProvider"):
+                errors.append("initialize did not advertise referencesProvider")
+            if not capabilities.get("documentSymbolProvider"):
+                errors.append("initialize did not advertise documentSymbolProvider")
             client.send({"method": "initialized", "params": {}})
             client.send(
                 {
@@ -557,6 +644,57 @@ def main() -> int:
             if unknown_definition is not None:
                 errors.append(f"definition on an unknown name returned {unknown_definition}")
 
+            local_references = references(client, 20, hover_uri, 2, 9).get("result")
+            if (
+                not local_references
+                or len(local_references) != 2
+                or local_references[0].get("uri") != hover_uri
+                or local_references[0].get("range", {}).get("start")
+                != {"line": 1, "character": 8}
+                or local_references[1].get("uri") != hover_uri
+                or local_references[1].get("range", {}).get("start")
+                != {"line": 2, "character": 9}
+            ):
+                errors.append(
+                    "references on the local binding did not return the declaration and use: "
+                    f"{local_references}"
+                )
+            local_uses = references(
+                client, 21, hover_uri, 2, 9, include_declaration=False
+            ).get("result")
+            if (
+                not local_uses
+                or len(local_uses) != 1
+                or local_uses[0].get("uri") != hover_uri
+                or local_uses[0].get("range", {}).get("start") != {"line": 2, "character": 9}
+            ):
+                errors.append(
+                    "references on the local binding without the declaration did not return "
+                    f"only the use: {local_uses}"
+                )
+
+            parameter_references = references(client, 22, hover_uri, 1, 16).get("result")
+            if (
+                not parameter_references
+                or len(parameter_references) != 2
+                or parameter_references[0].get("uri") != hover_uri
+                or parameter_references[0].get("range", {}).get("start")
+                != {"line": 0, "character": 7}
+                or parameter_references[1].get("uri") != hover_uri
+                or parameter_references[1].get("range", {}).get("start")
+                != {"line": 1, "character": 16}
+            ):
+                errors.append(
+                    "references on the parameter did not return the declaration and use: "
+                    f"{parameter_references}"
+                )
+
+            unknown_references = references(client, 23, hover_uri, 5, 9).get("result")
+            if unknown_references is not None:
+                errors.append(
+                    f"references on an unknown name returned {unknown_references}"
+                )
+
             importing_uri = importing.as_uri()
             open_document(client, importing_uri, IMPORTING_SOURCE)
             area_hover = hover(client, 12, importing_uri, 2, 9).get("result")
@@ -595,6 +733,179 @@ def main() -> int:
                 errors.append(
                     "definition on the default import did not reach its file: "
                     f"{version_definition}"
+                )
+
+            area_references = references(client, 24, importing_uri, 2, 9).get("result")
+            if (
+                not area_references
+                or len(area_references) != 3
+                or area_references[0].get("uri") != importing_uri
+                or area_references[0].get("range", {}).get("start")
+                != {"line": 1, "character": 9}
+                or area_references[1].get("uri") != importing_uri
+                or area_references[1].get("range", {}).get("start")
+                != {"line": 2, "character": 8}
+                or area_references[2].get("uri") != geometry_uri
+                or area_references[2].get("range", {}).get("start")
+                != {"line": 1, "character": 10}
+            ):
+                errors.append(
+                    "references on the imported function did not return the import, the use "
+                    f"and the declaration: {area_references}"
+                )
+            area_uses = references(
+                client, 25, importing_uri, 2, 9, include_declaration=False
+            ).get("result")
+            if (
+                not area_uses
+                or len(area_uses) != 2
+                or area_uses[0].get("uri") != importing_uri
+                or area_uses[0].get("range", {}).get("start")
+                != {"line": 1, "character": 9}
+                or area_uses[1].get("uri") != importing_uri
+                or area_uses[1].get("range", {}).get("start")
+                != {"line": 2, "character": 8}
+            ):
+                errors.append(
+                    "references on the imported function without the declaration did not "
+                    f"return the import and the use: {area_uses}"
+                )
+            pi_references = references(client, 26, importing_uri, 2, 18).get("result")
+            if (
+                not pi_references
+                or len(pi_references) != 4
+                or pi_references[0].get("uri") != importing_uri
+                or pi_references[0].get("range", {}).get("start")
+                != {"line": 1, "character": 15}
+                or pi_references[1].get("uri") != importing_uri
+                or pi_references[1].get("range", {}).get("start")
+                != {"line": 2, "character": 18}
+                or pi_references[2].get("uri") != geometry_uri
+                or pi_references[2].get("range", {}).get("start")
+                != {"line": 0, "character": 13}
+                or pi_references[3].get("uri") != geometry_uri
+                or pi_references[3].get("range", {}).get("start")
+                != {"line": 1, "character": 43}
+            ):
+                errors.append(
+                    "references on the imported constant did not return the import, the use, "
+                    f"the declaration and the imported use: {pi_references}"
+                )
+
+            symbols_uri = symbols_file.as_uri()
+            open_document(client, symbols_uri, SYMBOLS_SOURCE)
+            symbols = document_symbols(client, 27, symbols_uri).get("result")
+            if not symbols or len(symbols) != 8:
+                errors.append(
+                    f"document symbols did not list the eight top-level symbols: {symbols}"
+                )
+            else:
+                by_name = {symbol.get("name"): symbol for symbol in symbols}
+                for name, kind in (
+                    ("add", 12),
+                    ("Vec", 5),
+                    ("Shape", 11),
+                    ("Color", 10),
+                    ("Point", 26),
+                    ("puts", 12),
+                    ("PI", 14),
+                    ("count", 13),
+                ):
+                    symbol = by_name.get(name)
+                    if symbol is None:
+                        errors.append(
+                            f"document symbols did not include {name}: {symbols}"
+                        )
+                    elif symbol.get("kind") != kind:
+                        errors.append(
+                            f"document symbol {name} has kind {symbol.get('kind')}, "
+                            f"expected {kind}"
+                        )
+
+            ranges_uri = ranges_file.as_uri()
+            open_document(client, ranges_uri, RANGES_SOURCE)
+            range_symbols = document_symbols(client, 28, ranges_uri).get("result") or []
+            range_by_name = {symbol.get("name"): symbol for symbol in range_symbols}
+            add_symbol = range_by_name.get("add")
+            if (
+                not add_symbol
+                or add_symbol.get("range", {}).get("start") != {"line": 0, "character": 0}
+                or add_symbol.get("range", {}).get("end") != {"line": 2, "character": 1}
+                or add_symbol.get("selectionRange", {}).get("start")
+                != {"line": 0, "character": 3}
+                or add_symbol.get("selectionRange", {}).get("end")
+                != {"line": 0, "character": 6}
+            ):
+                errors.append(
+                    f"document symbol add has the wrong ranges: {add_symbol}"
+                )
+            vec_symbol = range_by_name.get("Vec")
+            if (
+                not vec_symbol
+                or vec_symbol.get("range", {}).get("start") != {"line": 3, "character": 0}
+                or vec_symbol.get("range", {}).get("end") != {"line": 5, "character": 1}
+                or vec_symbol.get("selectionRange", {}).get("start")
+                != {"line": 3, "character": 6}
+            ):
+                errors.append(
+                    f"document symbol Vec has the wrong ranges: {vec_symbol}"
+                )
+            pi_symbol = range_by_name.get("PI")
+            if (
+                not pi_symbol
+                or pi_symbol.get("range", {}).get("start") != {"line": 6, "character": 6}
+                or pi_symbol.get("selectionRange", {}).get("start")
+                != {"line": 6, "character": 6}
+            ):
+                errors.append(
+                    f"document symbol PI has the wrong ranges: {pi_symbol}"
+                )
+
+            parameters_uri = parameters_file.as_uri()
+            open_document(client, parameters_uri, PARAMETERS_SOURCE)
+            parameter_symbols = (
+                document_symbols(client, 29, parameters_uri).get("result") or []
+            )
+            if len(parameter_symbols) != 1:
+                errors.append(
+                    "expected one top-level symbol for the parameters file: "
+                    f"{parameter_symbols}"
+                )
+            else:
+                add_children = parameter_symbols[0].get("children") or []
+                if len(add_children) != 2:
+                    errors.append(
+                        f"expected two parameter children on add: {parameter_symbols[0]}"
+                    )
+                else:
+                    first, second = add_children
+                    if (
+                        first.get("name") != "a"
+                        or first.get("kind") != 13
+                        or first.get("selectionRange", {}).get("start")
+                        != {"line": 0, "character": 7}
+                    ):
+                        errors.append(f"unexpected first parameter child: {first}")
+                    if (
+                        second.get("name") != "b"
+                        or second.get("selectionRange", {}).get("start")
+                        != {"line": 0, "character": 18}
+                    ):
+                        errors.append(f"unexpected second parameter child: {second}")
+
+            empty_uri = empty_file.as_uri()
+            open_document(client, empty_uri, EMPTY_SOURCE)
+            empty_symbols = document_symbols(client, 30, empty_uri).get("result")
+            if empty_symbols != []:
+                errors.append(
+                    f"document symbols of an empty file returned {empty_symbols}"
+                )
+            missing_symbols = document_symbols(
+                client, 31, (root / "missing.tdm").as_uri()
+            ).get("result")
+            if missing_symbols is not None:
+                errors.append(
+                    f"document symbols of a missing file returned {missing_symbols}"
                 )
         except TimeoutError as error:
             errors.append(str(error))
