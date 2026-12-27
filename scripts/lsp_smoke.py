@@ -240,6 +240,11 @@ RENAME_PARAMETER_SOURCE = (
     '  return a + b;\n'
     '}\n'
 )
+RENAME_IMPORTED_SOURCE = 'export fn area(r: number): number { return r * r; }\n'
+RENAME_IMPORTING_SOURCE = (
+    'import { area } from "./lib/rename_geometry.tdm";\n'
+    'println(area(2));\n'
+)
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -553,6 +558,8 @@ def main() -> int:
         rename_file = root / "rename.tdm"
         rename_unknown_file = root / "rename_unknown.tdm"
         rename_parameter_file = root / "rename_parameter.tdm"
+        rename_geometry = root / "lib" / "rename_geometry.tdm"
+        rename_importing_file = root / "rename_importing.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -587,6 +594,8 @@ def main() -> int:
         rename_file.write_text(RENAME_SOURCE)
         rename_unknown_file.write_text(RENAME_UNKNOWN_SOURCE)
         rename_parameter_file.write_text(RENAME_PARAMETER_SOURCE)
+        rename_geometry.write_text(RENAME_IMPORTED_SOURCE)
+        rename_importing_file.write_text(RENAME_IMPORTING_SOURCE)
 
         client = Client(lsp)
         try:
@@ -1556,6 +1565,54 @@ def main() -> int:
                 errors.append(
                     "rename on the parameter did not return the declaration and use "
                     f"edits: {parameter_rename}"
+                )
+
+            rename_importing_uri = rename_importing_file.as_uri()
+            rename_geometry_uri = rename_geometry.as_uri()
+            open_document(
+                client, rename_importing_uri, RENAME_IMPORTING_SOURCE
+            )
+            imported_rename = rename(
+                client, 56, rename_importing_uri, 1, 8, "surface"
+            ).get("result")
+            imported_changes = (imported_rename or {}).get("changes", {})
+            imported_app_edits = imported_changes.get(rename_importing_uri, [])
+            imported_lib_edits = imported_changes.get(rename_geometry_uri, [])
+            if [
+                (
+                    edit.get("range", {}).get("start"),
+                    edit.get("range", {}).get("end"),
+                    edit.get("newText"),
+                )
+                for edit in imported_app_edits
+            ] != [
+                (
+                    {"line": 0, "character": 9},
+                    {"line": 0, "character": 13},
+                    "surface",
+                ),
+                (
+                    {"line": 1, "character": 8},
+                    {"line": 1, "character": 12},
+                    "surface",
+                ),
+            ] or [
+                (
+                    edit.get("range", {}).get("start"),
+                    edit.get("range", {}).get("end"),
+                    edit.get("newText"),
+                )
+                for edit in imported_lib_edits
+            ] != [
+                (
+                    {"line": 0, "character": 10},
+                    {"line": 0, "character": 14},
+                    "surface",
+                ),
+            ]:
+                errors.append(
+                    "rename on the imported function did not return the import, the "
+                    f"use and the declaration edits: {imported_rename}"
                 )
         except TimeoutError as error:
             errors.append(str(error))
