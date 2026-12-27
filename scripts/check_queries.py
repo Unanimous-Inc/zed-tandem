@@ -105,6 +105,9 @@ REQUIRED_CAPTURE_TEXTS = {
             "Red = 1",
             "static count: f64 = 0;",
         ),
+        "comment.around": (
+            "//! A sample that exercises the constructs the queries name.",
+        ),
     },
 }
 
@@ -131,6 +134,16 @@ REQUIRED_CAPTURE_LINES = {
     ),
     "runnables": (
         ("run", "fn main()", "main"),
+    ),
+    "textobjects": (
+        ("function.inside", "  return a + b;", "return a + b;"),
+        ("function.inside", "  this.name = v;", "this.name = v;"),
+        ("class.inside", "  area(): f64;", "area(): f64;"),
+        (
+            "comment.around",
+            "//! A sample",
+            "//! A sample that exercises the constructs the queries name.",
+        ),
     ),
 }
 
