@@ -1,6 +1,6 @@
 id = "tandem"
 name = "Tandem"
-version = "0.11.0"
+version = "0.12.0"
 schema_version = 1
 authors = ["Unanimous Inc"]
 description = "Tandem (.tdm): syntax highlighting, brackets, folds, indentation and outline, plus the canonical formatter."

@@ -6,8 +6,8 @@ settings and runs it; everything else is the server's contract. This script
 speaks the same LSP handshake Zed does and checks the answers the extension
 depends on:
 
-- initialize advertises formatting and the quickfix code actions, with the
-  `initializationOptions` the extension forwards from
+- initialize advertises formatting, the quickfix code actions, hover and
+  definition, with the `initializationOptions` the extension forwards from
   `lsp.tdm-lsp.initialization_options`;
 - `workspace/didChangeConfiguration`, which Zed sends with the workspace
   configuration the extension returns from `lsp.tdm-lsp.settings`, does not
@@ -20,7 +20,10 @@ depends on:
 - formatting an already-formatted buffer returns no edit;
 - textDocument/codeAction returns the unused-binding rename and the
   missing-semicolon insert, a refactor-only request returns nothing, and
-  applying each edit and saving clears the diagnostic.
+  applying each edit and saving clears the diagnostic;
+- textDocument/hover shows the declaration of the name under the cursor and
+  textDocument/definition returns its location, in the same file and across
+  named and default imports.
 
 tdm-lsp is read from $TDM_LSP or PATH, and tandem from $TANDEM_BIN or PATH.
 """
@@ -62,6 +65,25 @@ UNUSED_BINDING = 'const unused = 1;\nprintln(2);\n'
 FIXED_UNUSED_BINDING = 'const _unused = 1;\nprintln(2);\n'
 MISSING_SEMICOLON = 'let x: number = 1\nprintln(x);\n'
 FIXED_MISSING_SEMICOLON = 'let x: number = 1;\nprintln(x);\n'
+HOVER_SOURCE = (
+    'fn add(a: number, b: number): number {\n'
+    '  const total = a + b;\n'
+    '  return total;\n'
+    '}\n'
+    'const value = add(1, 2);\n'
+    'println(missing);\n'
+)
+IMPORTED_SOURCE = (
+    'export const PI: number = 3.14159;\n'
+    'export fn area(r: number): number { return PI * r * r; }\n'
+    'export default fn version(): string { return "1.0"; }\n'
+)
+IMPORTING_SOURCE = (
+    'import version from "./lib/geometry.tdm";\n'
+    'import { area, PI } from "./lib/geometry.tdm";\n'
+    'println(area(2) + PI);\n'
+    'println(version());\n'
+)
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -192,6 +214,34 @@ def code_actions(
     return client.wait_for(lambda m: m.get("id") == request_id)
 
 
+def hover(client: Client, request_id: int, uri: str, line: int, character: int) -> dict:
+    client.send(
+        {
+            "id": request_id,
+            "method": "textDocument/hover",
+            "params": {
+                "textDocument": {"uri": uri},
+                "position": {"line": line, "character": character},
+            },
+        }
+    )
+    return client.wait_for(lambda m: m.get("id") == request_id)
+
+
+def definition(client: Client, request_id: int, uri: str, line: int, character: int) -> dict:
+    client.send(
+        {
+            "id": request_id,
+            "method": "textDocument/definition",
+            "params": {
+                "textDocument": {"uri": uri},
+                "position": {"line": line, "character": character},
+            },
+        }
+    )
+    return client.wait_for(lambda m: m.get("id") == request_id)
+
+
 def apply_edit(text: str, edit: dict) -> str:
     lines = text.split("\n")
     start = edit["range"]["start"]
@@ -219,12 +269,19 @@ def main() -> int:
         formatted = root / "formatted.tdm"
         unused = root / "unused.tdm"
         semicolon = root / "semicolon.tdm"
+        hover_file = root / "hover.tdm"
+        geometry = root / "lib" / "geometry.tdm"
+        importing = root / "importing.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
         formatted.write_text(FORMATTED)
         unused.write_text(UNUSED_BINDING)
         semicolon.write_text(MISSING_SEMICOLON)
+        hover_file.write_text(HOVER_SOURCE)
+        geometry.parent.mkdir(parents=True, exist_ok=True)
+        geometry.write_text(IMPORTED_SOURCE)
+        importing.write_text(IMPORTING_SOURCE)
 
         client = Client(lsp)
         try:
@@ -257,6 +314,10 @@ def main() -> int:
                     "codeActionProvider does not offer the quickfix kind: "
                     f"{code_action_provider}"
                 )
+            if not capabilities.get("hoverProvider"):
+                errors.append("initialize did not advertise hoverProvider")
+            if not capabilities.get("definitionProvider"):
+                errors.append("initialize did not advertise definitionProvider")
             client.send({"method": "initialized", "params": {}})
             client.send(
                 {
@@ -456,6 +517,85 @@ def main() -> int:
                                 "diagnostics remained after the semicolon fix: "
                                 f"{cleared['params']['diagnostics']}"
                             )
+
+            hover_uri = hover_file.as_uri()
+            open_document(client, hover_uri, HOVER_SOURCE)
+            call_hover = hover(client, 9, hover_uri, 4, 15).get("result")
+            if not call_hover or "fn add(a: number, b: number): number" not in call_hover.get(
+                "contents", {}
+            ).get("value", ""):
+                errors.append(f"hover on the call did not show the signature: {call_hover}")
+            parameter_hover = hover(client, 10, hover_uri, 1, 16).get("result")
+            if not parameter_hover or "a: number" not in parameter_hover.get("contents", {}).get(
+                "value", ""
+            ):
+                errors.append(f"hover on the parameter did not show its type: {parameter_hover}")
+            unknown_hover = hover(client, 11, hover_uri, 5, 9).get("result")
+            if unknown_hover is not None:
+                errors.append(f"hover on an unknown name returned {unknown_hover}")
+            call_definition = definition(client, 15, hover_uri, 4, 15).get("result")
+            if (
+                not call_definition
+                or call_definition.get("uri") != hover_uri
+                or call_definition.get("range", {}).get("start") != {"line": 0, "character": 3}
+            ):
+                errors.append(
+                    f"definition on the call did not return the declaration: {call_definition}"
+                )
+            parameter_definition = definition(client, 16, hover_uri, 1, 16).get("result")
+            if (
+                not parameter_definition
+                or parameter_definition.get("uri") != hover_uri
+                or parameter_definition.get("range", {}).get("start")
+                != {"line": 0, "character": 7}
+            ):
+                errors.append(
+                    "definition on the parameter did not return the parameter: "
+                    f"{parameter_definition}"
+                )
+            unknown_definition = definition(client, 17, hover_uri, 5, 9).get("result")
+            if unknown_definition is not None:
+                errors.append(f"definition on an unknown name returned {unknown_definition}")
+
+            importing_uri = importing.as_uri()
+            open_document(client, importing_uri, IMPORTING_SOURCE)
+            area_hover = hover(client, 12, importing_uri, 2, 9).get("result")
+            area_value = (area_hover or {}).get("contents", {}).get("value", "")
+            if "fn area(r: number): number" not in area_value or (
+                "from `./lib/geometry.tdm`" not in area_value
+            ):
+                errors.append(f"hover on the imported function did not name its file: {area_hover}")
+            pi_hover = hover(client, 13, importing_uri, 2, 18).get("result")
+            if "const PI: number = 3.14159;" not in (pi_hover or {}).get("contents", {}).get(
+                "value", ""
+            ):
+                errors.append(f"hover on the imported constant did not show it: {pi_hover}")
+            version_hover = hover(client, 14, importing_uri, 3, 9).get("result")
+            if "fn version(): string" not in (version_hover or {}).get("contents", {}).get(
+                "value", ""
+            ):
+                errors.append(f"hover on the default import did not show it: {version_hover}")
+            geometry_uri = geometry.as_uri()
+            area_definition = definition(client, 18, importing_uri, 2, 9).get("result")
+            if (
+                not area_definition
+                or area_definition.get("uri") != geometry_uri
+                or area_definition.get("range", {}).get("start") != {"line": 1, "character": 10}
+            ):
+                errors.append(
+                    "definition on the imported function did not reach its file: "
+                    f"{area_definition}"
+                )
+            version_definition = definition(client, 19, importing_uri, 3, 9).get("result")
+            if (
+                not version_definition
+                or version_definition.get("uri") != geometry_uri
+                or version_definition.get("range", {}).get("start") != {"line": 2, "character": 18}
+            ):
+                errors.append(
+                    "definition on the default import did not reach its file: "
+                    f"{version_definition}"
+                )
         except TimeoutError as error:
             errors.append(str(error))
         finally:

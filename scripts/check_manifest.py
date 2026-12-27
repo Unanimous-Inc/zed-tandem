@@ -379,6 +379,22 @@ def main() -> int:
             "inserts `;` at the end of the previous non-empty line",
             "README must say the missing-semicolon quick fix inserts ; on the previous line",
         ),
+        (
+            "hover and go-to-definition",
+            "README must mention hover and go-to-definition",
+        ),
+        (
+            "editor: hover",
+            "README must say how to run hover in Zed",
+        ),
+        (
+            "editor: go to definition",
+            "README must say how to run go-to-definition in Zed",
+        ),
+        (
+            "resolves to its declaration in the imported file",
+            "README must say an imported name resolves to its declaration in the imported file",
+        ),
     ):
         check(phrase in readme_flat, why)
 
@@ -393,7 +409,14 @@ def main() -> int:
             method in smoke,
             f"scripts/lsp_smoke.py does not exercise {method}",
         )
-    for method in ("textDocument/codeAction", "codeActionProvider"):
+    for method in (
+        "textDocument/codeAction",
+        "codeActionProvider",
+        "textDocument/hover",
+        "textDocument/definition",
+        "hoverProvider",
+        "definitionProvider",
+    ):
         check(
             f'"{method}"' in smoke,
             f"scripts/lsp_smoke.py does not exercise {method}",
