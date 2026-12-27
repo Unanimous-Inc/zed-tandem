@@ -443,5 +443,233 @@ mod tests {
         assert!(message.contains("TANDEM_LSP"), "{message}");
     }
 
+    const FAKE_REV: &str = "0123456789abcdef0123456789abcdef01234567";
+    const FAKE_SCRIPT: &[u8] = b"// a fake tdm-lsp\n";
+
+    struct FakeHost {
+        files: std::collections::HashMap<String, Vec<u8>>,
+        release: Result<Vec<u8>, String>,
+        work_dir: Result<String, String>,
+        rename_error: Option<String>,
+        write_on_download: bool,
+        downloads: Vec<String>,
+        statuses: Vec<Status>,
+    }
+
+    impl FakeHost {
+        fn new(release: &[u8]) -> Self {
+            FakeHost {
+                files: std::collections::HashMap::new(),
+                release: Ok(release.to_vec()),
+                work_dir: Ok("/work/tandem".to_string()),
+                rename_error: None,
+                write_on_download: true,
+                downloads: Vec::new(),
+                statuses: Vec::new(),
+            }
+        }
+
+        fn with_file(mut self, path: &str, bytes: &[u8]) -> Self {
+            self.files.insert(path.to_string(), bytes.to_vec());
+            self
+        }
+    }
+
+    impl ProvisionHost for FakeHost {
+        fn exists(&self, path: &str) -> bool {
+            self.files.contains_key(path)
+        }
+
+        fn download(&mut self, url: &str, path: &str) -> Result<(), String> {
+            self.downloads.push(url.to_string());
+            match &self.release {
+                Ok(bytes) => {
+                    if self.write_on_download {
+                        self.files.insert(path.to_string(), bytes.clone());
+                    }
+                    Ok(())
+                }
+                Err(error) => Err(error.clone()),
+            }
+        }
+
+        fn read(&self, path: &str) -> Result<Vec<u8>, String> {
+            self.files
+                .get(path)
+                .cloned()
+                .ok_or_else(|| format!("no such file: {path}"))
+        }
+
+        fn rename(&mut self, from: &str, to: &str) -> Result<(), String> {
+            if let Some(error) = &self.rename_error {
+                return Err(error.clone());
+            }
+            let bytes = self
+                .files
+                .remove(from)
+                .ok_or_else(|| format!("no such file: {from}"))?;
+            self.files.insert(to.to_string(), bytes);
+            Ok(())
+        }
+
+        fn remove(&mut self, path: &str) -> Result<(), String> {
+            self.files
+                .remove(path)
+                .map(|_| ())
+                .ok_or_else(|| format!("no such file: {path}"))
+        }
+
+        fn work_dir(&self) -> Result<String, String> {
+            self.work_dir.clone()
+        }
+
+        fn set_status(&mut self, status: Status) {
+            self.statuses.push(status);
+        }
+    }
+
+    fn fake_pin(digest: &str) -> ServerPin<'_> {
+        ServerPin {
+            rev: FAKE_REV,
+            sha256: digest,
+        }
+    }
+
+    #[test]
+    fn the_server_pin_holds_the_pinned_commit_and_digest() {
+        assert_eq!(SERVER_PIN.rev, TANDEM_NVIM_REV);
+        assert_eq!(SERVER_PIN.sha256, TANDEM_NVIM_SHA256);
+    }
+
+    #[test]
+    fn provision_downloads_the_pinned_release_and_returns_its_path() {
+        let digest = sha256::hex(FAKE_SCRIPT);
+        let mut host = FakeHost::new(FAKE_SCRIPT);
+
+        let path = provision_server(&mut host, &fake_pin(&digest));
+
+        assert_eq!(path.as_deref(), Ok("/work/tandem/tdm-lsp-0123456.mjs"));
+        assert_eq!(host.downloads, vec![server_url(FAKE_REV)]);
+        assert_eq!(
+            host.files.get("tdm-lsp-0123456.mjs").map(Vec::as_slice),
+            Some(FAKE_SCRIPT)
+        );
+        assert!(!host.files.contains_key("tdm-lsp-0123456.mjs.download"));
+        assert_eq!(host.statuses, vec![Status::Downloading, Status::None]);
+    }
+
+    #[test]
+    fn provision_refuses_a_checksum_mismatch() {
+        let digest = sha256::hex(b"the real server");
+        let tampered = sha256::hex(b"a tampered server");
+        let mut host = FakeHost::new(b"a tampered server");
+
+        let error = provision_server(&mut host, &fake_pin(&digest)).unwrap_err();
+
+        assert!(error.contains("checksum mismatch"), "{error}");
+        assert!(error.contains(&digest), "{error}");
+        assert!(error.contains(&tampered), "{error}");
+        assert!(error.contains("TANDEM_LSP"), "{error}");
+        assert!(!host.files.contains_key("tdm-lsp-0123456.mjs"));
+        assert!(!host.files.contains_key("tdm-lsp-0123456.mjs.download"));
+        assert_eq!(host.statuses.len(), 2);
+        assert_eq!(host.statuses[0], Status::Downloading);
+        assert!(
+            matches!(&host.statuses[1], Status::Failed(reason) if reason.contains("checksum mismatch")),
+            "{:?}",
+            host.statuses
+        );
+    }
+
+    #[test]
+    fn provision_reuses_a_cached_copy() {
+        let digest = sha256::hex(FAKE_SCRIPT);
+        let mut host =
+            FakeHost::new(b"a different release").with_file("tdm-lsp-0123456.mjs", FAKE_SCRIPT);
+
+        let path = provision_server(&mut host, &fake_pin(&digest));
+
+        assert_eq!(path.as_deref(), Ok("/work/tandem/tdm-lsp-0123456.mjs"));
+        assert!(host.downloads.is_empty());
+        assert!(host.statuses.is_empty());
+    }
+
+    #[test]
+    fn provision_retries_after_a_failed_download() {
+        let digest = sha256::hex(FAKE_SCRIPT);
+        let mut host = FakeHost::new(FAKE_SCRIPT);
+        host.release = Err("offline".to_string());
+
+        let error = provision_server(&mut host, &fake_pin(&digest)).unwrap_err();
+        assert!(error.contains("offline"), "{error}");
+        assert!(error.contains("TANDEM_LSP"), "{error}");
+        assert!(!host.files.contains_key("tdm-lsp-0123456.mjs"));
+        assert_eq!(host.statuses.len(), 2);
+        assert!(
+            matches!(&host.statuses[1], Status::Failed(reason) if reason == "offline"),
+            "{:?}",
+            host.statuses
+        );
+
+        host.release = Ok(FAKE_SCRIPT.to_vec());
+        let path = provision_server(&mut host, &fake_pin(&digest));
+
+        assert_eq!(path.as_deref(), Ok("/work/tandem/tdm-lsp-0123456.mjs"));
+        assert_eq!(host.downloads.len(), 2);
+        assert_eq!(
+            host.statuses,
+            vec![
+                Status::Downloading,
+                Status::Failed("offline".to_string()),
+                Status::Downloading,
+                Status::None,
+            ]
+        );
+    }
+
+    #[test]
+    fn provision_reports_a_rename_failure() {
+        let digest = sha256::hex(FAKE_SCRIPT);
+        let mut host = FakeHost::new(FAKE_SCRIPT);
+        host.rename_error = Some("disk full".to_string());
+
+        let error = provision_server(&mut host, &fake_pin(&digest)).unwrap_err();
+
+        assert!(error.contains("disk full"), "{error}");
+        assert!(error.contains("TANDEM_LSP"), "{error}");
+        assert!(!host.files.contains_key("tdm-lsp-0123456.mjs"));
+        assert!(!host.files.contains_key("tdm-lsp-0123456.mjs.download"));
+    }
+
+    #[test]
+    fn provision_reports_a_download_that_writes_nothing() {
+        let digest = sha256::hex(FAKE_SCRIPT);
+        let mut host = FakeHost::new(FAKE_SCRIPT);
+        host.write_on_download = false;
+
+        let error = provision_server(&mut host, &fake_pin(&digest)).unwrap_err();
+
+        assert!(
+            error.contains("cannot read the downloaded server"),
+            "{error}"
+        );
+        assert!(!host.files.contains_key("tdm-lsp-0123456.mjs"));
+    }
+
+    #[test]
+    fn provision_reports_a_missing_work_dir() {
+        let digest = sha256::hex(FAKE_SCRIPT);
+        let mut host = FakeHost::new(FAKE_SCRIPT);
+        host.work_dir = Err("no current directory".to_string());
+
+        let error = provision_server(&mut host, &fake_pin(&digest)).unwrap_err();
+
+        assert!(
+            error.contains("cannot locate the extension's working directory"),
+            "{error}"
+        );
+        assert!(error.contains("no current directory"), "{error}");
+    }
+}
 
 zed::register_extension!(TandemExtension);
