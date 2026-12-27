@@ -105,6 +105,17 @@ deleting the declaration. With the cursor on a missing-semicolon error
 line. Run the **`editor: toggle code actions`** action (the default binding is
 `cmd-.` on macOS and `ctrl-.` on Linux) and pick the fix.
 
+`tdm-lsp` also answers hover and go-to-definition from the declarations in the
+file: functions, classes, interfaces, enums, type aliases, `let`/`const`
+bindings, `extern` functions and function parameters. Hover shows the
+declaration as a `tandem` code block — a function's signature, a parameter's
+`name: type`, a `let`/`const` line — and definition jumps to it. A name an
+import introduces resolves to its declaration in the imported file, including
+the default export, and the hover names the file it came from. Run the
+**`editor: hover`** action (`cmd-k cmd-i` on macOS, `ctrl-k ctrl-i` on Linux)
+for hover and **`editor: go to definition`** (`f12` on both) for definition;
+both do nothing for a name with no declaration.
+
 ## Settings
 
 The extension honors Zed's `lsp.tdm-lsp` settings (`zed: open settings` opens
