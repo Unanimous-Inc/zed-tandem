@@ -245,6 +245,15 @@ RENAME_IMPORTING_SOURCE = (
     'import { area } from "./lib/rename_geometry.tdm";\n'
     'println(area(2));\n'
 )
+RENAME_ALIAS_SOURCE = (
+    'import { area as shape } from "./lib/rename_geometry.tdm";\n'
+    'println(shape(2));\n'
+)
+RENAME_DEFAULT_SOURCE = 'export default fn version(): string { return "1"; }\n'
+RENAME_DEFAULT_IMPORT_SOURCE = (
+    'import version from "./lib/rename_version.tdm";\n'
+    'println(version());\n'
+)
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -560,6 +569,9 @@ def main() -> int:
         rename_parameter_file = root / "rename_parameter.tdm"
         rename_geometry = root / "lib" / "rename_geometry.tdm"
         rename_importing_file = root / "rename_importing.tdm"
+        rename_alias_file = root / "rename_alias.tdm"
+        rename_version = root / "lib" / "rename_version.tdm"
+        rename_default_file = root / "rename_default.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -596,6 +608,9 @@ def main() -> int:
         rename_parameter_file.write_text(RENAME_PARAMETER_SOURCE)
         rename_geometry.write_text(RENAME_IMPORTED_SOURCE)
         rename_importing_file.write_text(RENAME_IMPORTING_SOURCE)
+        rename_alias_file.write_text(RENAME_ALIAS_SOURCE)
+        rename_version.write_text(RENAME_DEFAULT_SOURCE)
+        rename_default_file.write_text(RENAME_DEFAULT_IMPORT_SOURCE)
 
         client = Client(lsp)
         try:
@@ -1613,6 +1628,69 @@ def main() -> int:
                 errors.append(
                     "rename on the imported function did not return the import, the "
                     f"use and the declaration edits: {imported_rename}"
+                )
+
+            rename_alias_uri = rename_alias_file.as_uri()
+            open_document(client, rename_alias_uri, RENAME_ALIAS_SOURCE)
+            alias_rename = rename(
+                client, 57, rename_alias_uri, 1, 8, "form"
+            ).get("result")
+            alias_changes = (alias_rename or {}).get("changes", {})
+            alias_edits = alias_changes.get(rename_alias_uri, [])
+            if [
+                (
+                    edit.get("range", {}).get("start"),
+                    edit.get("range", {}).get("end"),
+                    edit.get("newText"),
+                )
+                for edit in alias_edits
+            ] != [
+                (
+                    {"line": 0, "character": 17},
+                    {"line": 0, "character": 22},
+                    "form",
+                ),
+                (
+                    {"line": 1, "character": 8},
+                    {"line": 1, "character": 13},
+                    "form",
+                ),
+            ] or alias_changes.get(rename_geometry_uri) is not None:
+                errors.append(
+                    "rename on the imported alias did not stay in the current file: "
+                    f"{alias_rename}"
+                )
+
+            rename_default_uri = rename_default_file.as_uri()
+            rename_version_uri = rename_version.as_uri()
+            open_document(client, rename_default_uri, RENAME_DEFAULT_IMPORT_SOURCE)
+            default_rename = rename(
+                client, 58, rename_default_uri, 1, 8, "release"
+            ).get("result")
+            default_changes = (default_rename or {}).get("changes", {})
+            default_edits = default_changes.get(rename_default_uri, [])
+            if [
+                (
+                    edit.get("range", {}).get("start"),
+                    edit.get("range", {}).get("end"),
+                    edit.get("newText"),
+                )
+                for edit in default_edits
+            ] != [
+                (
+                    {"line": 0, "character": 7},
+                    {"line": 0, "character": 14},
+                    "release",
+                ),
+                (
+                    {"line": 1, "character": 8},
+                    {"line": 1, "character": 15},
+                    "release",
+                ),
+            ] or default_changes.get(rename_version_uri) is not None:
+                errors.append(
+                    "rename on the default import did not stay in the current file: "
+                    f"{default_rename}"
                 )
         except TimeoutError as error:
             errors.append(str(error))
