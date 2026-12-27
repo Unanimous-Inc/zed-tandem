@@ -419,6 +419,22 @@ def main() -> int:
             "parameters as children",
             "README must say a function's parameters are document symbol children",
         ),
+        (
+            "editor: show signature help",
+            "README must say how to run signature help in Zed",
+        ),
+        (
+            "signature help",
+            "README must mention signature help",
+        ),
+        (
+            "active parameter",
+            "README must say signature help shows the active parameter",
+        ),
+        (
+            "auto_signature_help",
+            "README must name the auto_signature_help setting",
+        ),
     ):
         check(phrase in readme_flat, why)
 
