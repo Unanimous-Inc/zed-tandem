@@ -5,7 +5,9 @@ The grammar is checked out at the exact commit extension.toml pins, so a query
 that names a node the pinned grammar does not have fails here instead of in
 Zed. Each query must also capture something in tests/sample.tdm: a query that
 compiles but matches nothing is how the primary_expression change silently
-broke the call patterns.
+broke the call patterns. The sample itself must parse without an ERROR or a
+MISSING node, and the captures the 4.13 nodes rely on are checked by the text
+they land on, not only by capture name.
 
 The tree-sitter CLI is read from $TREE_SITTER or PATH. Set
 $TANDEM_TREESITTER_DIR to use an existing checkout instead of cloning one.
@@ -14,12 +16,13 @@ $TANDEM_TREESITTER_DIR to use an existing checkout instead of cloning one.
 from __future__ import annotations
 
 import pathlib
+import re
 import sys
 import tempfile
 
 sys.dont_write_bytecode = True
 
-from grammar import ROOT, find_cli, load_grammar, run_query
+from grammar import ROOT, find_cli, load_grammar, parse_files, run_query
 
 SAMPLE = ROOT / "tests/sample.tdm"
 
@@ -44,6 +47,51 @@ REQUIRED_CAPTURES = {
     "outline": ("item", "name", "context"),
 }
 
+# Captures that must land on specific text in the sample. A capture name alone
+# proves the query compiles, not that it matches the node the 4.13 grammar
+# introduced: `kind`, `is`, `extern`, `unsafe`, a C type, a qualified type and
+# a shorthand pattern each have a unique spelling in the sample for this.
+REQUIRED_CAPTURE_TEXTS = {
+    "highlights": {
+        "keyword.operator": ("kind", "is"),
+        "keyword": ("extern", "load", "unsafe", "get", "set"),
+        "type.builtin": ("f32",),
+        "string.special": ('"libz.so.1"',),
+        "function": ("zlibVersion",),
+        "type": ("LayoutNode",),
+        "variable": ("alpha",),
+        "variable.parameter": ("radians",),
+    },
+    "indents": {
+        "indent": ("(radians: f64)",),
+    },
+    "folds": {
+        "fold": ("(radians: f64)",),
+    },
+    "outline": {
+        "name": ("zlibVersion",),
+        "context": ("extern",),
+    },
+}
+
+CAPTURE_LINE = re.compile(
+    r"capture: (?:\d+ - )?([\w.]+), start: \(\d+, \d+\), end: \(\d+, \d+\)"
+    r"(?:, text: `(.*)`)?$"
+)
+
+
+def captures(output: str) -> dict[str, set[str]]:
+    found: dict[str, set[str]] = {}
+    for line in output.splitlines():
+        match = CAPTURE_LINE.search(line.strip())
+        if not match:
+            continue
+        name, text = match.groups()
+        found.setdefault(name, set())
+        if text is not None:
+            found[name].add(text)
+    return found
+
 
 def main() -> int:
     cli = find_cli()
@@ -63,6 +111,13 @@ def main() -> int:
             return 2
         rev = grammar.rev
 
+        parsed = parse_files(grammar, SAMPLE)
+        if parsed.returncode != 0:
+            errors.append(
+                f"{SAMPLE.relative_to(ROOT)} does not parse against {rev[:7]}: "
+                f"{(parsed.stdout + parsed.stderr).strip()}"
+            )
+
         for name in ("highlights", "brackets", "indents", "folds", "outline"):
             query = ROOT / f"languages/tdm/{name}.scm"
             compiled = run_query(grammar, query)
@@ -80,12 +135,20 @@ def main() -> int:
                     f"{matched.stderr.strip()}"
                 )
                 continue
+            found = captures(matched.stdout)
             for capture in REQUIRED_CAPTURES[name]:
-                if capture not in matched.stdout:
+                if capture not in found:
                     errors.append(
                         f"{query.relative_to(ROOT)} produced no {capture} capture on "
                         f"{SAMPLE.relative_to(ROOT)}"
                     )
+            for capture, texts in REQUIRED_CAPTURE_TEXTS.get(name, {}).items():
+                for text in texts:
+                    if text not in found.get(capture, set()):
+                        errors.append(
+                            f"{query.relative_to(ROOT)} did not capture {text!r} as "
+                            f"{capture} on {SAMPLE.relative_to(ROOT)}"
+                        )
 
     if errors:
         for error in errors:
