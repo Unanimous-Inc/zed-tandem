@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.8.0
+
+- the README now states what Zed does with `lsp.tdm-lsp.binary.path`: Zed
+  starts that binary directly and does not call the extension's command, so
+  the extension's `TANDEM_BIN` detection is not applied; set `TANDEM_BIN` in
+  the shell or in `lsp.tdm-lsp.binary.env`
+- `lsp.tdm-lsp.binary.arguments` replace the server command's arguments
+  rather than appending to them; with the downloaded server (run as
+  `node <script>`) the extension now refuses a non-empty `binary.arguments`
+  with an error naming the conflict instead of letting Zed drop the script
+  path
+- the extension no longer appends `binary.arguments` or merges `binary.env`
+  itself; Zed applies both before spawning
+- `scripts/check_manifest.py` checks the README's `binary.path` bypass and
+  `binary.arguments` replacement rules and that the extension leaves the
+  arguments and environment to Zed
+
 ## 0.7.0
 
 - the extension honors Zed's `lsp.tdm-lsp` settings: `binary.path` names the
