@@ -13,11 +13,14 @@ extension. The language is Tandem,
 **Docs status:** documents the extension against Tandem 4.13.0,
 tandem-treesitter at `6f6f509` (the commit `extension.toml` pins) and
 tandem.nvim at `1019a4e` (the commit `src/lib.rs` pins for provisioning),
-checked at `a1e180e`.
+checked at `fd88b37`.
 
 ## Install
 
-Zed has no command that installs a dev extension, so this is the click path:
+The extension is not in the Zed extension registry yet; [Publishing](#publishing)
+lists what the submission needs. Until it is published, install it as a dev
+extension. Zed has no command that installs a dev extension, so this is the
+click path:
 
 1. Clone this repository anywhere:
 
@@ -36,6 +39,11 @@ one requirement on the machine.
 
 To check it took: open a `.tdm` file and look for colours and an entry in the
 outline panel. `zed: open log` shows the extension's build output if it did not.
+
+Once the extension is in the registry, install it from the same
+**`zed: extensions`** page: search for **Tandem** and click **Install**. Zed
+downloads the packaged extension, so neither `cargo` nor `rustup` is needed on
+the machine.
 
 ## Language server
 
@@ -216,6 +224,61 @@ examples and benchmarks. Open the tandem checkout in Zed and run the
 **`task: spawn`** action; the tasks are documented in that repository's
 [docs/zed.md](https://github.com/Unanimous-Inc/tandem/blob/main/docs/zed.md).
 
+## Publishing
+
+The extension is submitted to the Zed registry by opening a pull request
+against [zed-industries/extensions](https://github.com/zed-industries/extensions)
+that adds this repository as a submodule. The checklist below is what the
+submission and its review require; `scripts/check_manifest.py` checks the
+parts that live in this repository.
+
+- **Public repository.** The submodule must resolve for everyone, so
+  `Unanimous-Inc/zed-tandem` must be public before the submission PR is opened.
+  The grammar (`Unanimous-Inc/tandem-treesitter`) and the server source
+  (`Unanimous-Inc/tandem.nvim`) are already public.
+- **License.** `LICENSE` at the repository root is MIT, one of Zed's accepted
+  licenses, and `Cargo.toml` declares `license = "MIT"`. Zed's license check
+  reads files named `LICENSE*` or `LICENCE*` at the extension root and matches
+  the MIT text; `scripts/check_manifest.py` mirrors those patterns.
+- **Manifest.** `extension.toml` carries `id = "tandem"`, `name = "Tandem"`,
+  `version`, `schema_version = 1`, `authors`, `description` and `repository`.
+  The id is kebab-case, does not contain `zed` or `extension`, and is not taken
+  in `zed-industries/extensions`' `extensions.toml`; the name does not start
+  with `Zed `, end with ` Zed` or contain `extension`.
+- **Grammar pin.** `[grammars.tandem]` names the public tandem-treesitter
+  repository and a full 40-character commit sha, not a branch, and
+  `languages/tdm/config.toml` uses that grammar name.
+- **Version.** `extension.toml`, `Cargo.toml`, `Cargo.lock`, the newest
+  `CHANGELOG.md` entry and the `extensions.toml` entry in the submission PR all
+  carry the same `major.minor.patch` version.
+- **Build.** `cargo build --locked --target wasm32-wasip2 --release` builds the
+  adapter as a `cdylib` against the latest `zed_extension_api` (0.7.0), and
+  `scripts/check.sh` passes at the commit being submitted.
+- **No bundled server or build output.** The language server is downloaded at
+  runtime from tandem.nvim at the pinned commit, not shipped in the repository;
+  `target/`, `grammars/` and `*.wasm` are gitignored.
+- **Manual test.** Install the extension as a dev extension in Zed at the
+  commit being submitted and open a `.tdm` file: colours, outline, diagnostics
+  and formatting work.
+- **Submission PR.** In a fork of `zed-industries/extensions`:
+  - `git submodule add https://github.com/Unanimous-Inc/zed-tandem extensions/tandem`
+    — the path is the extension id `tandem`, not the repository name, and the
+    URL is HTTPS.
+  - Add to `extensions.toml`:
+
+    ```toml
+    [tandem]
+    submodule = "extensions/tandem"
+    version = "0.10.0"
+    ```
+
+  - Run `pnpm sort-extensions` so `extensions.toml` and `.gitmodules` are
+    sorted.
+  - Check the submodule commit is on `main` (not a detached commit) and that
+    `tandem` is still free in `extensions.toml`.
+  - One extension per PR, at most three open PRs at a time, and answer
+    maintainer feedback within three weeks.
+
 ## Checks
 
 `scripts/check.sh` runs the gates:
@@ -232,8 +295,10 @@ examples and benchmarks. Open the tandem checkout in Zed and run the
 - `scripts/check_manifest.py` — the manifest, lockfile, language config,
   snippets registration, the workflow pins, the pinned server digest, the
   `TANDEM_VERSION` pin against the README and the workflow tag, the
-  `process:exec` capability for the version check, the CHANGELOG version and
-  the claims in this README.
+  `process:exec` capability for the version check, the CHANGELOG version, the
+  publishing rules (the MIT license text, the extension id and name rules, no
+  bundled server or build output, the README's submission checklist) and the
+  claims in this README.
 - `scripts/check_queries.py` — every query compiles against the grammar commit
   `extension.toml` pins, `tests/sample.tdm` parses cleanly, and the 4.13 and
   6f6f509 nodes are captured by the text and the line they land on. Needs the
@@ -284,6 +349,8 @@ the gates.
 | `tests/sample.tdm` | the sample the query checks run against, covering the 4.13 and 6f6f509 syntax |
 | `.github/workflows/ci.yml` | runs `scripts/check.sh` on push and pull requests |
 | `CHANGELOG.md` | what changed in each extension version |
+| `LICENSE` | the MIT license the extension is published under |
+| `assets/` | the Editors logo files (SVG): logo, mark and wordmark variants for light, dark and monochrome backgrounds |
 
 There is no `injections.scm`: Tandem embeds no other language, and Zed requires
 a `@content` capture in an injections query, so an empty one only logs an error.
@@ -297,4 +364,4 @@ Neovim's capture vocabulary.
 
 ## License
 
-MIT.
+MIT. See [LICENSE](LICENSE).

@@ -8,7 +8,9 @@ ships, the CI workflow runs scripts/check.sh on push and pull_request with the
 same pins, the CHANGELOG's newest entry names the manifest version, the
 lsp.tdm-lsp settings contract is implemented and documented, including the
 binary.path bypass and the binary.arguments replacement rules, the compiler
-version pin and its process:exec capability are checked, the smoke test
+version pin and its process:exec capability are checked, the publishing rules
+(the MIT license text, the extension id and name rules, no bundled server or
+build output, the README's submission checklist) are checked, the smoke test
 walks the format-on-save sequence, and the stale grammar-only wording is gone.
 """
 
@@ -32,6 +34,17 @@ STALE_PHRASES = (
     "are appended to the server command",
     "after the script path when the extension runs the downloaded copy",
 )
+MIT_PATTERNS = (
+    r"Copyright",
+    r"Permission is hereby granted, free of charge, to any person obtaining a copy",
+    r"The above copyright notice and this permission notice shall be included in all",
+    r'THE SOFTWARE IS PROVIDED ["\u201c]AS IS["\u201d], WITHOUT WARRANTY OF ANY KIND, EXPRESS OR',
+)
+
+
+def is_mit_license(text: str) -> bool:
+    normalized = re.sub(r"\s+", " ", text).strip()
+    return all(re.search(pattern, normalized, re.I) for pattern in MIT_PATTERNS)
 
 
 def main() -> int:
@@ -59,12 +72,81 @@ def main() -> int:
         check(field in extension, f"extension.toml is missing {field}")
 
     check(extension.get("id") == "tandem", "extension.toml id must be tandem")
+    extension_id = extension.get("id", "")
+    check(
+        re.fullmatch(r"[a-z0-9-]+", extension_id) is not None,
+        "extension id must be lowercase letters, numbers and hyphens",
+    )
+    check(
+        not extension_id.startswith("zed-")
+        and not extension_id.endswith("-zed")
+        and "extension" not in extension_id,
+        "extension id must not contain zed or extension",
+    )
+    extension_name = extension.get("name", "")
+    check(
+        not extension_name.startswith("Zed ")
+        and not extension_name.endswith(" Zed")
+        and "extension" not in extension_name.lower(),
+        "extension name must not start with 'Zed ', end with ' Zed' or contain 'extension'",
+    )
+    check(
+        extension.get("schema_version") == 1,
+        "extension.toml schema_version must be 1",
+    )
+    version = extension.get("version", "")
+    check(
+        re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", version) is not None,
+        "extension version must be major.minor.patch with no prefix, suffix or leading zeroes",
+    )
+    check(
+        extension.get("repository", "").startswith("https://"),
+        "extension.toml repository must be an https:// URL",
+    )
     check(
         extension.get("version") == cargo["package"]["version"],
         "extension.toml version and Cargo.toml package version differ",
     )
     check(cargo["package"]["name"] == "zed_tandem", "Cargo.toml package must be zed_tandem")
+    check(cargo["package"].get("license") == "MIT", 'Cargo.toml must declare license = "MIT"')
     check(cargo["lib"]["crate-type"] == ["cdylib"], "Cargo.toml lib must be a cdylib")
+
+    license_files = [
+        path
+        for path in sorted(ROOT.iterdir())
+        if path.is_file() and path.stem.lower().startswith(("license", "licence"))
+    ]
+    check(
+        len(license_files) > 0,
+        "the extension root must carry a LICENSE file for Zed's publishing check",
+    )
+    check(
+        any(is_mit_license(path.read_text()) for path in license_files),
+        "the LICENSE file must match Zed's accepted MIT text",
+    )
+
+    gitignore_path = ROOT / ".gitignore"
+    gitignore = gitignore_path.read_text().splitlines() if gitignore_path.is_file() else []
+    for pattern in ("target/", "grammars/", "*.wasm"):
+        check(
+            pattern in gitignore,
+            f".gitignore must ignore {pattern} so build output is not committed",
+        )
+    tracked = subprocess.run(
+        ["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=False
+    )
+    if tracked.returncode == 0:
+        bundled = [
+            path
+            for path in tracked.stdout.splitlines()
+            if pathlib.PurePosixPath(path).suffix in (".mjs", ".js", ".wasm", ".node")
+        ]
+        check(
+            len(bundled) == 0,
+            f"the extension must not bundle a server or build output: {bundled}",
+        )
+    else:
+        print("check_manifest: git ls-files failed, skipped the bundled-file check")
     check(
         cargo["dependencies"].get("zed_extension_api") == "0.7.0",
         "Cargo.toml must depend on zed_extension_api 0.7.0",
@@ -291,6 +373,52 @@ def main() -> int:
             f"scripts/lsp_smoke.py does not exercise {method}",
         )
 
+    for phrase, why in (
+        (
+            "## Publishing",
+            "README must have a Publishing section with the submission checklist",
+        ),
+        (
+            "zed-industries/extensions",
+            "README must name the zed-industries/extensions repository for submission",
+        ),
+        (
+            "extensions/tandem",
+            "README must name the extensions/tandem submodule path",
+        ),
+        (
+            "pnpm sort-extensions",
+            "README must say to run pnpm sort-extensions on the submission PR",
+        ),
+        (
+            "Public repository",
+            "README must say the repository has to be public before submission",
+        ),
+        (
+            "One extension per PR",
+            "README must state the one-extension-per-PR rule",
+        ),
+        (
+            "Once the extension is in the registry",
+            "README must describe the registry install path",
+        ),
+    ):
+        check(phrase in readme, why)
+    submission = re.search(
+        r'\[tandem\]\s*\n\s*submodule = "extensions/tandem"\s*\n\s*version = "([^"]+)"',
+        readme,
+    )
+    check(
+        submission is not None,
+        "README must show the extensions.toml entry for the submission",
+    )
+    if submission:
+        check(
+            submission.group(1) == extension.get("version"),
+            f"README's extensions.toml entry is version {submission.group(1)}, "
+            f"but extension.toml is {extension.get('version')}",
+        )
+
     table = re.findall(r"^\| `([^`]+)` \|", readme, re.M)
     check(len(table) > 0, "README has no file table")
     for path in table:
@@ -309,6 +437,8 @@ def main() -> int:
         "Cargo.lock",
         ".github/workflows/ci.yml",
         "CHANGELOG.md",
+        "LICENSE",
+        "assets/",
     ):
         shipped.append(path)
     for path in shipped:
