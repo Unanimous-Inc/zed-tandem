@@ -95,10 +95,6 @@
 
 (regex) @string.special @string.regex
 
-(template_substitution
-  "${" @punctuation.special
-  "}" @punctuation.special)
-
 ; ---- types ---------------------------------------------------------------
 
 (primitive_type) @type.builtin
@@ -121,16 +117,16 @@
   name: (identifier) @type)
 
 (class_declaration
-  superclass: (qualified_name (identifier) @type))
+  superclass: (qualified_name (identifier) @type .))
 
 (class_declaration
-  (qualified_name (identifier) @type))
+  (qualified_name (identifier) @type .))
 
 (generic_type
-  name: (qualified_name (identifier) @type))
+  name: (qualified_name (identifier) @type .))
 
 (new_expression
-  constructor: (qualified_name (identifier) @constructor))
+  constructor: (qualified_name (identifier) @constructor .))
 
 ; ---- functions -----------------------------------------------------------
 
@@ -152,17 +148,6 @@
 (enum_member
   name: (identifier) @constant)
 
-(call_expression
-  function: (identifier) @function)
-
-(call_expression
-  function: (member_expression
-    property: (_) @function @function.method))
-
-(call_expression
-  function: (optional_expression
-    rest: (property_identifier) @function @function.method))
-
 ((identifier) @function
   (#any-of? @function
     "println" "print" "eprintln" "eprint" "assert" "panic" "spawn"
@@ -172,6 +157,8 @@
 
 (parameter
   name: (identifier) @variable.parameter)
+
+(arrow_parameter) @variable.parameter
 
 (object_assignment_pattern
   key: (identifier) @property)
@@ -207,7 +194,7 @@
   name: (identifier) @variable)
 
 (import_statement
-  source: (string) @string.special)
+  (string) @string.special)
 
 (export_specifier
   name: (identifier) @variable)
@@ -219,10 +206,34 @@
   source: (string) @string.special)
 
 (import_expression
-  source: (string) @string.special)
+  source: (expression
+    (primary_expression
+      (string) @string.special)))
 
 (this) @variable.special
 (super) @variable.special
+
+; ---- calls ---------------------------------------------------------------
+; After the member patterns on purpose: Zed resolves captures last-to-first,
+; so a call's property has to be captured after the plain member property or
+; `obj.method()` would read as a property instead of a method call.
+
+(call_expression
+  function: (expression
+    (primary_expression
+      (identifier) @function)))
+
+(call_expression
+  function: (expression
+    (primary_expression
+      (member_expression
+        property: (_) @function @function.method))))
+
+(call_expression
+  function: (expression
+    (primary_expression
+      (optional_expression
+        rest: [(identifier) (property_identifier)] @function @function.method))))
 
 ; ---- operators and punctuation ------------------------------------------
 
@@ -294,3 +305,9 @@
 (field_definition "?" @punctuation.delimiter)
 (parameter "?" @punctuation.delimiter)
 (interface_member "?" @punctuation.delimiter)
+
+; After the bracket list on purpose: the `}` closing a `${...}` is a bracket
+; token too, and the later capture wins.
+(template_substitution
+  "${" @punctuation.special
+  "}" @punctuation.special)

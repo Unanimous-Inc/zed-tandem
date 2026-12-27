@@ -1,0 +1,141 @@
+//! A sample that exercises the constructs the queries name.
+/* A block comment that spans
+   two lines. */
+import { a, b as c } from "mod";
+import "side-effect";
+import * as ns from "mod";
+import def from "mod";
+
+export { a as b } from "mod";
+export * from "mod";
+
+type Pair<T> = [T, T];
+type Callback = fn(number, string): void;
+type Arrow = (a: number) => string;
+type Union = number | string;
+type Arr = number[];
+type Boxed = Box<number>;
+
+interface Shape<T> {
+  area(): number;
+  name?: string;
+  label: string;
+}
+
+enum Color {
+  Red = 1,
+  Green,
+  Blue,
+}
+
+class Base {
+  static count: number = 0;
+  private name?: string;
+
+  get value(): number {
+    return 1;
+  }
+
+  set value(v: number) {
+    this.name = v;
+  }
+
+  method<T>(a: number, b?: string): T {
+    return a as T;
+  }
+}
+
+class Derived extends ns.Base {
+  area(): number {
+    return 1;
+  }
+}
+
+fn add(a: number, b: number): number {
+  return a + b;
+}
+
+async fn fetch(url: string): Promise<string> {
+  const r = await get(url);
+  return r;
+}
+
+fn main() {
+  let x: number = 1;
+  const y = x > 0 ? "pos" : "neg";
+  let arr = [1, 2, 3];
+  let obj = { a: 1, b, "c": 3, ...other };
+  let { a: aa, b = 2, ...rest } = obj;
+  let [first, , third] = arr;
+  let f = (p: number): number => p * 2;
+  let g = p => p + 1;
+  let h = fn named(q: number): number {
+    return q;
+  };
+  let t = `value ${x} end`;
+  let re = /ab+c/gi;
+  let n = new Base();
+  let m = new ns.Base<number>();
+  let v = obj?.a;
+  let w = obj?.["a"];
+  let z = obj?.();
+  let call = add(1, 2);
+  let meth = obj.method(1);
+  let opt = obj?.method(1);
+  let gen = add<number>(1, 2);
+  let imp = import("mod");
+  let cast = x as number;
+  let inst = obj instanceof Base;
+  let inside = "a" in obj;
+  let del = delete obj.a;
+  let typ = typeof x;
+  let borrow = &mut x;
+  let neg = -x;
+  let not = !x;
+  let inc = x++;
+  let dec = --x;
+
+  outer: for (let i = 0; i < 10; i++) {
+    if (i == 2) {
+      continue outer;
+    }
+    if (i == 5) {
+      break outer;
+    }
+  }
+
+  for (const k of arr) {
+    println(k);
+  }
+
+  for (k in obj) {
+    println(k);
+  }
+
+  while (x > 0) {
+    x--;
+  }
+
+  do {
+    x++;
+  } while (x < 3);
+
+  switch (x) {
+    case 1:
+      println("one");
+      break;
+    default:
+      println("other");
+  }
+
+  try {
+    throw "err";
+  } catch (e) {
+    println(e);
+  } finally {
+    println("done");
+  }
+
+  defer println("bye");
+  println(this, super);
+}

@@ -1,6 +1,6 @@
 id = "tandem"
 name = "Tandem"
-version = "0.1.0"
+version = "0.2.0"
 schema_version = 1
 authors = ["Unanimous Inc"]
 description = "Tandem (.tdm): syntax highlighting, brackets, folds, indentation and outline, plus the canonical formatter."
@@ -10,4 +10,11 @@ repository = "https://github.com/Unanimous-Inc/zed-tandem"
 # installed extension. Bump this line when tandem-treesitter changes.
 [grammars.tandem]
 repository = "https://github.com/Unanimous-Inc/tandem-treesitter"
-rev = "c0cd582cad0e45d534585c75e00870bbe72bcc06"
+rev = "04ae09a47ed14c5c86fa238f4ed2d7ecaaab3c21"
+
+# Diagnostics and formatting: Zed takes them from a language server, and a
+# language server can only be registered from Rust, so this section is what
+# makes the .scm files above useful for errors and warnings as well as colours.
+[language_servers.tdm-lsp]
+name = "Tandem LSP"
+languages = ["Tandem"]

@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""Check the manifest, the language config, the lockfile and the README.
+
+Every claim the README makes about the tree is checked here: the docs status
+names the grammar commit extension.toml pins, the file table lists every file
+the extension ships, and the stale grammar-only wording is gone.
+"""
+
+from __future__ import annotations
+
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+import tomllib
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+QUERY_FILES = ("highlights", "brackets", "indents", "folds", "outline")
+STALE_PHRASES = (
+    "not wired here yet",
+    "grammar-only extension",
+    "needs no Rust",
+    "the next commit",
+)
+
+
+def main() -> int:
+    errors: list[str] = []
+
+    def check(condition: bool, message: str) -> None:
+        if not condition:
+            errors.append(message)
+
+    extension = tomllib.loads((ROOT / "extension.toml").read_text())
+    cargo = tomllib.loads((ROOT / "Cargo.toml").read_text())
+    config = tomllib.loads((ROOT / "languages/tdm/config.toml").read_text())
+    lock = tomllib.loads((ROOT / "Cargo.lock").read_text())
+    readme = (ROOT / "README.md").read_text()
+
+    for field in (
+        "id",
+        "name",
+        "version",
+        "schema_version",
+        "authors",
+        "description",
+        "repository",
+    ):
+        check(field in extension, f"extension.toml is missing {field}")
+
+    check(extension.get("id") == "tandem", "extension.toml id must be tandem")
+    check(
+        extension.get("version") == cargo["package"]["version"],
+        "extension.toml version and Cargo.toml package version differ",
+    )
+    check(cargo["package"]["name"] == "zed_tandem", "Cargo.toml package must be zed_tandem")
+    check(cargo["lib"]["crate-type"] == ["cdylib"], "Cargo.toml lib must be a cdylib")
+    check(
+        cargo["dependencies"].get("zed_extension_api") == "0.7.0",
+        "Cargo.toml must depend on zed_extension_api 0.7.0",
+    )
+
+    locked = {
+        package["name"]: package["version"]
+        for package in lock.get("package", [])
+        if "name" in package and "version" in package
+    }
+    check(
+        locked.get("zed_extension_api") == "0.7.0",
+        "Cargo.lock must pin zed_extension_api 0.7.0",
+    )
+
+    grammar = extension.get("grammars", {}).get("tandem", {})
+    check(
+        grammar.get("repository") == "https://github.com/Unanimous-Inc/tandem-treesitter",
+        "grammar repository must be Unanimous-Inc/tandem-treesitter",
+    )
+    rev = grammar.get("rev", "")
+    check(
+        re.fullmatch(r"[0-9a-f]{40}", rev) is not None,
+        "grammar rev must be a full 40-character commit sha",
+    )
+
+    servers = extension.get("language_servers", {})
+    check("tdm-lsp" in servers, "extension.toml must register the tdm-lsp language server")
+    if "tdm-lsp" in servers:
+        check(
+            config.get("name") in servers["tdm-lsp"].get("languages", []),
+            "tdm-lsp must list the language name from languages/tdm/config.toml",
+        )
+    check(config.get("name") == extension.get("name"), "config.toml name must match the manifest")
+    check(config.get("grammar") == "tandem", "config.toml grammar must be tandem")
+    check("tdm" in config.get("path_suffixes", []), "config.toml must claim the tdm suffix")
+
+    for name in QUERY_FILES:
+        path = ROOT / f"languages/tdm/{name}.scm"
+        check(path.is_file(), f"missing query file {path.relative_to(ROOT)}")
+        if path.is_file():
+            check(path.read_text().strip() != "", f"{path.relative_to(ROOT)} is empty")
+    check(
+        not (ROOT / "languages/tdm/injections.scm").exists(),
+        "injections.scm must not exist: Zed requires a content capture in it and Tandem embeds no other language",
+    )
+
+    check(rev[:7] in readme, f"README does not name the pinned grammar commit {rev[:7]}")
+    for phrase in STALE_PHRASES:
+        check(phrase not in readme, f"README still says {phrase!r}")
+
+    for name in ("tdm-lsp", "TANDEM_LSP", "scripts/check.sh"):
+        check(name in readme, f"README does not mention {name}")
+
+    table = re.findall(r"^\| `([^`]+)` \|", readme, re.M)
+    check(len(table) > 0, "README has no file table")
+    for path in table:
+        check((ROOT / path).exists(), f"README table names {path}, which does not exist")
+
+    shipped = []
+    for directory in ("src", "scripts", "languages/tdm", "tests"):
+        shipped.extend(
+            path.relative_to(ROOT).as_posix()
+            for path in sorted((ROOT / directory).rglob("*"))
+            if path.is_file()
+        )
+    for path in ("extension.toml", "Cargo.toml", "Cargo.lock"):
+        shipped.append(path)
+    for path in shipped:
+        check(path in table, f"README file table does not list {path}")
+
+    tandem = shutil.which("tandem")
+    if tandem:
+        version = subprocess.run(
+            [tandem, "--version"], capture_output=True, text=True, check=False
+        ).stdout.strip()
+        match = re.search(r"Tandem (\d+\.\d+\.\d+)", readme)
+        check(match is not None, "README docs status does not name a Tandem version")
+        if match:
+            check(
+                version.endswith(match.group(1)),
+                f"README names Tandem {match.group(1)}, but tandem --version says {version!r}",
+            )
+    else:
+        print("check_manifest: tandem not on PATH, skipped the version cross-check")
+
+    if errors:
+        for error in errors:
+            print(f"check_manifest: {error}", file=sys.stderr)
+        return 1
+    print("check_manifest: ok")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
