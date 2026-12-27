@@ -280,6 +280,11 @@ HIGHLIGHT_ALIAS_SOURCE = (
     'import { area as shape } from "./lib/highlight_geometry.tdm";\n'
     'println(shape(2));\n'
 )
+HIGHLIGHT_USE_SOURCE = 'const value = 1;\nprintln(value);\n'
+HIGHLIGHT_DECLARATION_SOURCE = (
+    'fn add(a: number, b: number): number { return a + b; }\n'
+    'const total = add(1, 2);\n'
+)
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -621,6 +626,8 @@ def main() -> int:
         highlight_geometry = root / "lib" / "highlight_geometry.tdm"
         highlight_importing_file = root / "highlight_importing.tdm"
         highlight_alias_file = root / "highlight_alias.tdm"
+        highlight_use_file = root / "highlight_use.tdm"
+        highlight_declaration_file = root / "highlight_declaration.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -667,6 +674,8 @@ def main() -> int:
         highlight_geometry.write_text(HIGHLIGHT_IMPORTED_SOURCE)
         highlight_importing_file.write_text(HIGHLIGHT_IMPORTING_SOURCE)
         highlight_alias_file.write_text(HIGHLIGHT_ALIAS_SOURCE)
+        highlight_use_file.write_text(HIGHLIGHT_USE_SOURCE)
+        highlight_declaration_file.write_text(HIGHLIGHT_DECLARATION_SOURCE)
 
         client = Client(lsp)
         try:
@@ -1892,6 +1901,66 @@ def main() -> int:
                 errors.append(
                     "document highlights on the alias did not mark the alias as a "
                     f"write and the use as a read: {alias_highlights}"
+                )
+
+            highlight_use_uri = highlight_use_file.as_uri()
+            open_document(client, highlight_use_uri, HIGHLIGHT_USE_SOURCE)
+            use_highlights = document_highlights(
+                client, 65, highlight_use_uri, 1, 8
+            ).get("result")
+            if [
+                (
+                    item.get("range", {}).get("start"),
+                    item.get("range", {}).get("end"),
+                    item.get("kind"),
+                )
+                for item in (use_highlights or [])
+            ] != [
+                (
+                    {"line": 0, "character": 6},
+                    {"line": 0, "character": 11},
+                    3,
+                ),
+                (
+                    {"line": 1, "character": 8},
+                    {"line": 1, "character": 13},
+                    2,
+                ),
+            ]:
+                errors.append(
+                    "document highlights from a use did not include the declaration "
+                    f"as a write: {use_highlights}"
+                )
+
+            highlight_declaration_uri = highlight_declaration_file.as_uri()
+            open_document(
+                client, highlight_declaration_uri, HIGHLIGHT_DECLARATION_SOURCE
+            )
+            declaration_highlights = document_highlights(
+                client, 66, highlight_declaration_uri, 0, 3
+            ).get("result")
+            if [
+                (
+                    item.get("range", {}).get("start"),
+                    item.get("range", {}).get("end"),
+                    item.get("kind"),
+                )
+                for item in (declaration_highlights or [])
+            ] != [
+                (
+                    {"line": 0, "character": 3},
+                    {"line": 0, "character": 6},
+                    3,
+                ),
+                (
+                    {"line": 1, "character": 14},
+                    {"line": 1, "character": 17},
+                    2,
+                ),
+            ]:
+                errors.append(
+                    "document highlights on the function declaration did not mark "
+                    f"the declaration as a write and the call as a read: {declaration_highlights}"
                 )
         except TimeoutError as error:
             errors.append(str(error))
