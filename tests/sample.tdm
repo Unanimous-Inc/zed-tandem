@@ -8,6 +8,10 @@ import def from "mod";
 
 export { a as b } from "mod";
 export * from "mod";
+export default fn (): void {}
+export default async fn (): void {}
+export default class {}
+export default abstract class {}
 
 type Pair<T> = [T, T];
 type Callback = fn(f64, string): void;
@@ -56,6 +60,14 @@ class Derived extends ns.Base implements Shape<f64> {
   area(): f64 {
     return 1;
   }
+}
+
+class AsyncNames {
+  async: f64;
+  async() {}
+  async async() {}
+  static async: f64;
+  async foo() {}
 }
 
 extern "m" fn cos(radians: f64): f64;
