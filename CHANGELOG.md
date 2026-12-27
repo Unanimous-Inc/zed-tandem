@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.21.0
+
+- the grammar pin moves to tandem-treesitter `38c8571` (the parser audit and
+  the external scanner), so highlighting in Zed matches what the compiler
+  accepts: `this` is an identifier and no longer a node, the call patterns
+  drop the `expression` layer the grammar removed, and the import source is
+  captured through its field
+- `tests/sample.tdm` now holds only syntax Tandem's parser accepts: a pattern
+  parameter takes a default instead of `?`, type arguments on `new` follow the
+  first name, a `for ... in` loop declares its variable, and a bare `super` is
+  not an expression
+- `scripts/check_queries.py` also compiles the pinned grammar's own
+  `queries/*.scm` against its parser: Zed prefers those when the checkout
+  carries them, so a pin whose own queries do not compile breaks highlighting
+  whatever the extension ships
+
 ## 0.20.0
 
 - the extension now ships `languages/tdm/runnables.scm`, so Zed shows a run
