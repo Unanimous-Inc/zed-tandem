@@ -67,11 +67,31 @@ REQUIRED_CAPTURE_TEXTS = {
         "indent": ("(radians: f64)",),
     },
     "folds": {
-        "fold": ("(radians: f64)",),
+        "fold": ("(radians: f64)", "(?x: f64)"),
     },
     "outline": {
         "name": ("zlibVersion",),
         "context": ("extern",),
+    },
+}
+
+# Captures that must land on a specific line of the sample, found by a marker
+# string on that line. The `?` in `f(?x: f64)` is the interface parameter
+# marker and `?.` is optional chaining: both are punctuation, not operators.
+REQUIRED_CAPTURE_LINES = {
+    "highlights": (
+        ("punctuation.delimiter", "f(?x: f64)", "?"),
+        ("punctuation.delimiter", "g(...?rest: f64)", "?"),
+        ("punctuation.delimiter", "obj?.a", "?."),
+        ("punctuation.delimiter", 'obj?.["a"]', "?."),
+    ),
+}
+
+# Captures that must not appear on the sample: `?.` is punctuation, not an
+# operator.
+FORBIDDEN_CAPTURE_TEXTS = {
+    "highlights": {
+        "operator": ("?.",),
     },
 }
 
@@ -108,6 +128,13 @@ def capture_texts(found: list[Capture]) -> dict[str, set[str]]:
     return texts
 
 
+def marker_line(lines: list[str], marker: str) -> int | None:
+    for index, line in enumerate(lines):
+        if marker in line:
+            return index
+    return None
+
+
 def main() -> int:
     cli = find_cli()
     if not cli:
@@ -133,6 +160,7 @@ def main() -> int:
                 f"{(parsed.stdout + parsed.stderr).strip()}"
             )
 
+        sample_lines = SAMPLE.read_text().splitlines()
         for name in ("highlights", "brackets", "indents", "folds", "outline"):
             query = ROOT / f"languages/tdm/{name}.scm"
             compiled = run_query(grammar, query)
@@ -164,6 +192,30 @@ def main() -> int:
                         errors.append(
                             f"{query.relative_to(ROOT)} did not capture {text!r} as "
                             f"{capture} on {SAMPLE.relative_to(ROOT)}"
+                        )
+            for capture, marker, text in REQUIRED_CAPTURE_LINES.get(name, ()):
+                line = marker_line(sample_lines, marker)
+                if line is None:
+                    errors.append(
+                        f"{SAMPLE.relative_to(ROOT)} has no line containing {marker!r}"
+                    )
+                    continue
+                if not any(
+                    found_capture.name == capture
+                    and found_capture.line == line
+                    and found_capture.text == text
+                    for found_capture in found
+                ):
+                    errors.append(
+                        f"{query.relative_to(ROOT)} did not capture {text!r} as "
+                        f"{capture} on the {marker!r} line of {SAMPLE.relative_to(ROOT)}"
+                    )
+            for capture, forbidden in FORBIDDEN_CAPTURE_TEXTS.get(name, {}).items():
+                for text in forbidden:
+                    if text in texts.get(capture, set()):
+                        errors.append(
+                            f"{query.relative_to(ROOT)} captured {text!r} as {capture} "
+                            f"on {SAMPLE.relative_to(ROOT)}"
                         )
 
     if errors:
