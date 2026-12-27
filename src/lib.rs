@@ -61,4 +61,58 @@ fn missing_server_message() -> String {
     )
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn env(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+        pairs
+            .iter()
+            .map(|(key, value)| (key.to_string(), value.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn override_wins_over_path() {
+        let found = resolve_command(&env(&[("TANDEM_LSP", "/opt/tdm/tdm-lsp")]), |_| {
+            Some("/usr/bin/tdm-lsp".to_string())
+        });
+        assert_eq!(found.as_deref(), Ok("/opt/tdm/tdm-lsp"));
+    }
+
+    #[test]
+    fn blank_override_falls_through_to_path() {
+        let found = resolve_command(&env(&[("TANDEM_LSP", "   ")]), |_| {
+            Some("/usr/bin/tdm-lsp".to_string())
+        });
+        assert_eq!(found.as_deref(), Ok("/usr/bin/tdm-lsp"));
+    }
+
+    #[test]
+    fn path_lookup_asks_for_tdm_lsp() {
+        let found = resolve_command(&[], |name| {
+            assert_eq!(name, "tdm-lsp");
+            Some("/home/arti/.local/bin/tdm-lsp".to_string())
+        });
+        assert_eq!(found.as_deref(), Ok("/home/arti/.local/bin/tdm-lsp"));
+    }
+
+    #[test]
+    fn missing_server_names_the_install_and_the_override() {
+        let error = resolve_command(&[], |_| None).unwrap_err();
+        assert!(error.contains("tdm-lsp"), "{error}");
+        assert!(error.contains("tandem.nvim"), "{error}");
+        assert!(error.contains("TANDEM_LSP"), "{error}");
+    }
+
+    #[test]
+    fn last_override_wins() {
+        let found = resolve_command(
+            &env(&[("TANDEM_LSP", "/first"), ("TANDEM_LSP", "/second")]),
+            |_| None,
+        );
+        assert_eq!(found.as_deref(), Ok("/second"));
+    }
+}
+
 zed::register_extension!(TandemExtension);
