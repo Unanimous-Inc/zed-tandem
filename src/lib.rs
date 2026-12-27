@@ -1,5 +1,7 @@
 use zed_extension_api::{self as zed, LanguageServerId, Result, Worktree};
 
+mod sha256;
+
 const BINARY_NAME: &str = "tdm-lsp";
 const ENV_OVERRIDE: &str = "TANDEM_LSP";
 const COMPILER_NAME: &str = "tandem";
@@ -11,6 +13,23 @@ const NODE_NAME: &str = "node";
 /// server cannot change under an installed extension; bump it together with
 /// the README.
 const TANDEM_NVIM_REV: &str = "1019a4ef3b1b8c142be1716659a369a11da52739";
+
+/// The SHA-256 of `bin/tdm-lsp.mjs` at the pinned tandem.nvim commit. The
+/// extension refuses a download that does not match it, so a changed or
+/// truncated file cannot run as the server.
+const TANDEM_NVIM_SHA256: &str = "b270a1f1035d75fcc22d1102332fd26cb71f1e7ad8d2a6d33b9e2a8babbdd0aa";
+
+/// The pinned server: the tandem.nvim commit and the SHA-256 of its
+/// `bin/tdm-lsp.mjs`. Both are checked before the script runs.
+struct ServerPin<'a> {
+    rev: &'a str,
+    sha256: &'a str,
+}
+
+const SERVER_PIN: ServerPin<'static> = ServerPin {
+    rev: TANDEM_NVIM_REV,
+    sha256: TANDEM_NVIM_SHA256,
+};
 
 /// Tandem's language server is `tdm-lsp`, a small stdio server that asks the
 /// compiler for its diagnostics (`tandem check`, `tandem lint`) and its layout
@@ -42,7 +61,7 @@ impl zed::Extension for TandemExtension {
             });
         }
 
-        let script = provision_server(language_server_id)?;
+        let script = provision_server(&mut ZedHost { language_server_id }, &SERVER_PIN)?;
         let node = node_for_script(zed::node_binary_path().ok(), |name| worktree.which(name))
             .ok_or_else(no_node_message)?;
         Ok(zed::Command {
@@ -97,46 +116,120 @@ fn server_file(rev: &str) -> String {
     format!("tdm-lsp-{}.mjs", &rev[..7.min(rev.len())])
 }
 
+/// The installation status the extension reports while provisioning. The real
+/// host maps it onto Zed's status; the tests record it.
+#[derive(Debug, PartialEq)]
+enum Status {
+    Downloading,
+    Failed(String),
+    None,
+}
+
+/// The host operations provisioning needs, so the download, checksum and
+/// cache rules can be tested without a running Zed.
+trait ProvisionHost {
+    fn exists(&self, path: &str) -> bool;
+    fn download(&mut self, url: &str, path: &str) -> Result<(), String>;
+    fn read(&self, path: &str) -> Result<Vec<u8>, String>;
+    fn rename(&mut self, from: &str, to: &str) -> Result<(), String>;
+    fn remove(&mut self, path: &str) -> Result<(), String>;
+    fn work_dir(&self) -> Result<String, String>;
+    fn set_status(&mut self, status: Status);
+}
+
+/// The real host: the extension's working directory and the Zed extension API.
+struct ZedHost<'a> {
+    language_server_id: &'a LanguageServerId,
+}
+
+impl ProvisionHost for ZedHost<'_> {
+    fn exists(&self, path: &str) -> bool {
+        std::fs::metadata(path).is_ok_and(|stat| stat.is_file())
+    }
+
+    fn download(&mut self, url: &str, path: &str) -> Result<(), String> {
+        zed::download_file(url, path, zed::DownloadedFileType::Uncompressed)
+    }
+
+    fn read(&self, path: &str) -> Result<Vec<u8>, String> {
+        std::fs::read(path).map_err(|error| error.to_string())
+    }
+
+    fn rename(&mut self, from: &str, to: &str) -> Result<(), String> {
+        std::fs::rename(from, to)
+            .map_err(|error| format!("cannot move the downloaded server into place: {error}"))
+    }
+
+    fn remove(&mut self, path: &str) -> Result<(), String> {
+        std::fs::remove_file(path).map_err(|error| error.to_string())
+    }
+
+    fn work_dir(&self) -> Result<String, String> {
+        std::env::current_dir()
+            .map(|path| path.to_string_lossy().into_owned())
+            .map_err(|error| error.to_string())
+    }
+
+    fn set_status(&mut self, status: Status) {
+        let status = match status {
+            Status::Downloading => zed::LanguageServerInstallationStatus::Downloading,
+            Status::Failed(reason) => zed::LanguageServerInstallationStatus::Failed(reason),
+            Status::None => zed::LanguageServerInstallationStatus::None,
+        };
+        zed::set_language_server_installation_status(self.language_server_id, &status);
+    }
+}
+
 /// Downloads `bin/tdm-lsp.mjs` from tandem.nvim at the pinned commit into the
 /// extension's working directory and returns its absolute path. The file is
-/// kept between runs, so the download happens once per pinned commit, and it
-/// is moved into place only after the whole script arrived, so a failed
-/// download is retried on the next start instead of leaving a broken server.
-fn provision_server(language_server_id: &LanguageServerId) -> Result<String, String> {
-    let file = server_file(TANDEM_NVIM_REV);
-    if !std::fs::metadata(&file).is_ok_and(|stat| stat.is_file()) {
-        zed::set_language_server_installation_status(
-            language_server_id,
-            &zed::LanguageServerInstallationStatus::Downloading,
-        );
-        let url = server_url(TANDEM_NVIM_REV);
+/// kept between runs, so the download happens once per pinned commit; it is
+/// checked against the pinned SHA-256 and moved into place only after the
+/// whole script arrived, so a failed or changed download is retried on the
+/// next start instead of leaving a broken server.
+fn provision_server(host: &mut impl ProvisionHost, pin: &ServerPin) -> Result<String, String> {
+    let file = server_file(pin.rev);
+    if !host.exists(&file) {
+        host.set_status(Status::Downloading);
+        let url = server_url(pin.rev);
         let partial = format!("{file}.download");
-        let downloaded = zed::download_file(&url, &partial, zed::DownloadedFileType::Uncompressed)
-            .and_then(|()| {
-                std::fs::rename(&partial, &file).map_err(|error| {
-                    format!("cannot move the downloaded server into place: {error}")
-                })
-            });
+        let downloaded = host
+            .download(&url, &partial)
+            .and_then(|()| verify_download(host, &partial, pin.sha256))
+            .and_then(|()| host.rename(&partial, &file));
         if let Err(error) = downloaded {
-            zed::set_language_server_installation_status(
-                language_server_id,
-                &zed::LanguageServerInstallationStatus::Failed(error.clone()),
-            );
+            let _ = host.remove(&partial);
+            host.set_status(Status::Failed(error.clone()));
             return Err(format!(
                 "{BINARY_NAME} is not on PATH and downloading it from Unanimous-Inc/tandem.nvim \
                  failed ({error}): {}",
                 install_hint()
             ));
         }
-        zed::set_language_server_installation_status(
-            language_server_id,
-            &zed::LanguageServerInstallationStatus::None,
-        );
+        host.set_status(Status::None);
     }
 
-    let work_dir = std::env::current_dir()
+    let work_dir = host
+        .work_dir()
         .map_err(|error| format!("cannot locate the extension's working directory: {error}"))?;
-    Ok(work_dir.join(&file).to_string_lossy().into_owned())
+    Ok(std::path::Path::new(&work_dir)
+        .join(&file)
+        .to_string_lossy()
+        .into_owned())
+}
+
+/// Checks the downloaded script against the pinned digest before it is moved
+/// into place. A mismatch is refused, naming both digests.
+fn verify_download(host: &impl ProvisionHost, path: &str, expected: &str) -> Result<(), String> {
+    let bytes = host
+        .read(path)
+        .map_err(|error| format!("cannot read the downloaded server: {error}"))?;
+    let actual = sha256::hex(&bytes);
+    if actual != expected {
+        return Err(format!(
+            "checksum mismatch for the downloaded server: expected {expected}, got {actual}"
+        ));
+    }
+    Ok(())
 }
 
 fn env_value<'a>(env: &'a [(String, String)], name: &str) -> Option<&'a str> {
@@ -283,6 +376,17 @@ mod tests {
     }
 
     #[test]
+    fn the_server_digest_is_a_full_sha256() {
+        assert_eq!(TANDEM_NVIM_SHA256.len(), 64);
+        assert!(
+            TANDEM_NVIM_SHA256
+                .chars()
+                .all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c)),
+            "{TANDEM_NVIM_SHA256}"
+        );
+    }
+
+    #[test]
     fn server_url_reads_the_pinned_commit_from_tandem_nvim() {
         let url = server_url(TANDEM_NVIM_REV);
         assert_eq!(
@@ -337,6 +441,234 @@ mod tests {
         assert!(message.contains("tdm-lsp"), "{message}");
         assert!(message.contains("tandem.nvim"), "{message}");
         assert!(message.contains("TANDEM_LSP"), "{message}");
+    }
+
+    const FAKE_REV: &str = "0123456789abcdef0123456789abcdef01234567";
+    const FAKE_SCRIPT: &[u8] = b"// a fake tdm-lsp\n";
+
+    struct FakeHost {
+        files: std::collections::HashMap<String, Vec<u8>>,
+        release: Result<Vec<u8>, String>,
+        work_dir: Result<String, String>,
+        rename_error: Option<String>,
+        write_on_download: bool,
+        downloads: Vec<String>,
+        statuses: Vec<Status>,
+    }
+
+    impl FakeHost {
+        fn new(release: &[u8]) -> Self {
+            FakeHost {
+                files: std::collections::HashMap::new(),
+                release: Ok(release.to_vec()),
+                work_dir: Ok("/work/tandem".to_string()),
+                rename_error: None,
+                write_on_download: true,
+                downloads: Vec::new(),
+                statuses: Vec::new(),
+            }
+        }
+
+        fn with_file(mut self, path: &str, bytes: &[u8]) -> Self {
+            self.files.insert(path.to_string(), bytes.to_vec());
+            self
+        }
+    }
+
+    impl ProvisionHost for FakeHost {
+        fn exists(&self, path: &str) -> bool {
+            self.files.contains_key(path)
+        }
+
+        fn download(&mut self, url: &str, path: &str) -> Result<(), String> {
+            self.downloads.push(url.to_string());
+            match &self.release {
+                Ok(bytes) => {
+                    if self.write_on_download {
+                        self.files.insert(path.to_string(), bytes.clone());
+                    }
+                    Ok(())
+                }
+                Err(error) => Err(error.clone()),
+            }
+        }
+
+        fn read(&self, path: &str) -> Result<Vec<u8>, String> {
+            self.files
+                .get(path)
+                .cloned()
+                .ok_or_else(|| format!("no such file: {path}"))
+        }
+
+        fn rename(&mut self, from: &str, to: &str) -> Result<(), String> {
+            if let Some(error) = &self.rename_error {
+                return Err(error.clone());
+            }
+            let bytes = self
+                .files
+                .remove(from)
+                .ok_or_else(|| format!("no such file: {from}"))?;
+            self.files.insert(to.to_string(), bytes);
+            Ok(())
+        }
+
+        fn remove(&mut self, path: &str) -> Result<(), String> {
+            self.files
+                .remove(path)
+                .map(|_| ())
+                .ok_or_else(|| format!("no such file: {path}"))
+        }
+
+        fn work_dir(&self) -> Result<String, String> {
+            self.work_dir.clone()
+        }
+
+        fn set_status(&mut self, status: Status) {
+            self.statuses.push(status);
+        }
+    }
+
+    fn fake_pin(digest: &str) -> ServerPin<'_> {
+        ServerPin {
+            rev: FAKE_REV,
+            sha256: digest,
+        }
+    }
+
+    #[test]
+    fn the_server_pin_holds_the_pinned_commit_and_digest() {
+        assert_eq!(SERVER_PIN.rev, TANDEM_NVIM_REV);
+        assert_eq!(SERVER_PIN.sha256, TANDEM_NVIM_SHA256);
+    }
+
+    #[test]
+    fn provision_downloads_the_pinned_release_and_returns_its_path() {
+        let digest = sha256::hex(FAKE_SCRIPT);
+        let mut host = FakeHost::new(FAKE_SCRIPT);
+
+        let path = provision_server(&mut host, &fake_pin(&digest));
+
+        assert_eq!(path.as_deref(), Ok("/work/tandem/tdm-lsp-0123456.mjs"));
+        assert_eq!(host.downloads, vec![server_url(FAKE_REV)]);
+        assert_eq!(
+            host.files.get("tdm-lsp-0123456.mjs").map(Vec::as_slice),
+            Some(FAKE_SCRIPT)
+        );
+        assert!(!host.files.contains_key("tdm-lsp-0123456.mjs.download"));
+        assert_eq!(host.statuses, vec![Status::Downloading, Status::None]);
+    }
+
+    #[test]
+    fn provision_refuses_a_checksum_mismatch() {
+        let digest = sha256::hex(b"the real server");
+        let tampered = sha256::hex(b"a tampered server");
+        let mut host = FakeHost::new(b"a tampered server");
+
+        let error = provision_server(&mut host, &fake_pin(&digest)).unwrap_err();
+
+        assert!(error.contains("checksum mismatch"), "{error}");
+        assert!(error.contains(&digest), "{error}");
+        assert!(error.contains(&tampered), "{error}");
+        assert!(error.contains("TANDEM_LSP"), "{error}");
+        assert!(!host.files.contains_key("tdm-lsp-0123456.mjs"));
+        assert!(!host.files.contains_key("tdm-lsp-0123456.mjs.download"));
+        assert_eq!(host.statuses.len(), 2);
+        assert_eq!(host.statuses[0], Status::Downloading);
+        assert!(
+            matches!(&host.statuses[1], Status::Failed(reason) if reason.contains("checksum mismatch")),
+            "{:?}",
+            host.statuses
+        );
+    }
+
+    #[test]
+    fn provision_reuses_a_cached_copy() {
+        let digest = sha256::hex(FAKE_SCRIPT);
+        let mut host =
+            FakeHost::new(b"a different release").with_file("tdm-lsp-0123456.mjs", FAKE_SCRIPT);
+
+        let path = provision_server(&mut host, &fake_pin(&digest));
+
+        assert_eq!(path.as_deref(), Ok("/work/tandem/tdm-lsp-0123456.mjs"));
+        assert!(host.downloads.is_empty());
+        assert!(host.statuses.is_empty());
+    }
+
+    #[test]
+    fn provision_retries_after_a_failed_download() {
+        let digest = sha256::hex(FAKE_SCRIPT);
+        let mut host = FakeHost::new(FAKE_SCRIPT);
+        host.release = Err("offline".to_string());
+
+        let error = provision_server(&mut host, &fake_pin(&digest)).unwrap_err();
+        assert!(error.contains("offline"), "{error}");
+        assert!(error.contains("TANDEM_LSP"), "{error}");
+        assert!(!host.files.contains_key("tdm-lsp-0123456.mjs"));
+        assert_eq!(host.statuses.len(), 2);
+        assert!(
+            matches!(&host.statuses[1], Status::Failed(reason) if reason == "offline"),
+            "{:?}",
+            host.statuses
+        );
+
+        host.release = Ok(FAKE_SCRIPT.to_vec());
+        let path = provision_server(&mut host, &fake_pin(&digest));
+
+        assert_eq!(path.as_deref(), Ok("/work/tandem/tdm-lsp-0123456.mjs"));
+        assert_eq!(host.downloads.len(), 2);
+        assert_eq!(
+            host.statuses,
+            vec![
+                Status::Downloading,
+                Status::Failed("offline".to_string()),
+                Status::Downloading,
+                Status::None,
+            ]
+        );
+    }
+
+    #[test]
+    fn provision_reports_a_rename_failure() {
+        let digest = sha256::hex(FAKE_SCRIPT);
+        let mut host = FakeHost::new(FAKE_SCRIPT);
+        host.rename_error = Some("disk full".to_string());
+
+        let error = provision_server(&mut host, &fake_pin(&digest)).unwrap_err();
+
+        assert!(error.contains("disk full"), "{error}");
+        assert!(error.contains("TANDEM_LSP"), "{error}");
+        assert!(!host.files.contains_key("tdm-lsp-0123456.mjs"));
+        assert!(!host.files.contains_key("tdm-lsp-0123456.mjs.download"));
+    }
+
+    #[test]
+    fn provision_reports_a_download_that_writes_nothing() {
+        let digest = sha256::hex(FAKE_SCRIPT);
+        let mut host = FakeHost::new(FAKE_SCRIPT);
+        host.write_on_download = false;
+
+        let error = provision_server(&mut host, &fake_pin(&digest)).unwrap_err();
+
+        assert!(
+            error.contains("cannot read the downloaded server"),
+            "{error}"
+        );
+        assert!(!host.files.contains_key("tdm-lsp-0123456.mjs"));
+    }
+
+    #[test]
+    fn provision_reports_a_missing_work_dir() {
+        let digest = sha256::hex(FAKE_SCRIPT);
+        let mut host = FakeHost::new(FAKE_SCRIPT);
+        host.work_dir = Err("no current directory".to_string());
+
+        let error = provision_server(&mut host, &fake_pin(&digest)).unwrap_err();
+
+        assert!(
+            error.contains("cannot locate the extension's working directory"),
+            "{error}"
+        );
+        assert!(error.contains("no current directory"), "{error}");
     }
 }
 

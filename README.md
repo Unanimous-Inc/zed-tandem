@@ -13,7 +13,7 @@ extension. The language is Tandem,
 **Docs status:** documents the extension against Tandem 4.13.0,
 tandem-treesitter at `6f6f509` (the commit `extension.toml` pins) and
 tandem.nvim at `1019a4e` (the commit `src/lib.rs` pins for provisioning),
-checked at `3ab659e`.
+checked at `32297d6`.
 
 ## Install
 
@@ -51,8 +51,10 @@ The extension finds the server in this order:
 2. `tdm-lsp` on the worktree's `PATH`.
 3. Otherwise it downloads `bin/tdm-lsp.mjs` from tandem.nvim at the commit
    `src/lib.rs` pins (`1019a4e`) into its working directory, once per pinned
-   commit, and runs it with Zed's Node (or `node` on `PATH`). The first start
-   needs network access.
+   commit, checks it against the pinned sha256, and runs it with Zed's Node (or
+   `node` on `PATH`). The first start needs network access; a download that
+   does not match the digest is refused and removed, and the log names both
+   digests.
 
 To install the server yourself instead, tandem.nvim's `scripts/install.fish`
 links `tdm-lsp` and `tdm-fmt` into `~/.local/bin`:
@@ -151,11 +153,13 @@ examples and benchmarks. Open the tandem checkout in Zed and run the
 `scripts/check.sh` runs the gates:
 
 - `cargo test --locked` — the server resolution, environment and provisioning
-  rules in `src/lib.rs`.
+  rules in `src/lib.rs`, including the download, checksum and cache rules
+  against a fake host, and the SHA-256 vectors in `src/sha256.rs`.
 - `cargo build --locked --target wasm32-wasip2 --release` — the target Zed
   compiles extensions with.
 - `scripts/check_manifest.py` — the manifest, lockfile, language config,
-  snippets registration, the workflow pins and the claims in this README.
+  snippets registration, the workflow pins, the pinned server digest, the
+  CHANGELOG version and the claims in this README.
 - `scripts/check_queries.py` — every query compiles against the grammar commit
   `extension.toml` pins, `tests/sample.tdm` parses cleanly, and the 4.13 and
   6f6f509 nodes are captured by the text and the line they land on. Needs the
@@ -186,6 +190,7 @@ the gates.
 | `Cargo.toml` | the Rust crate that builds the language-server adapter |
 | `Cargo.lock` | the pinned dependency tree for the wasm build |
 | `src/lib.rs` | finds `tdm-lsp` on `PATH` or `TANDEM_LSP`, downloads it from tandem.nvim at the pinned commit when neither finds one, and launches it with the worktree's shell environment |
+| `src/sha256.rs` | the SHA-256 the downloaded server is checked against, tested against the standard vectors |
 | `languages/tdm/config.toml` | name, `.tdm` suffix, `// ` and `/* */` comments, brackets, two-space indent |
 | `languages/tdm/highlights.scm` | highlighting, in Zed's capture set with fallbacks, including the 4.13 operator words, `extern`, `unsafe`, qualified types, C types, interface parameter markers and `?.` as punctuation |
 | `languages/tdm/brackets.scm` | bracket matching and rainbow brackets |
@@ -201,6 +206,7 @@ the gates.
 | `scripts/lsp_smoke.py` | speaks LSP to `tdm-lsp` over stdio |
 | `tests/sample.tdm` | the sample the query checks run against, covering the 4.13 and 6f6f509 syntax |
 | `.github/workflows/ci.yml` | runs `scripts/check.sh` on push and pull requests |
+| `CHANGELOG.md` | what changed in each extension version |
 
 There is no `injections.scm`: Tandem embeds no other language, and Zed requires
 a `@content` capture in an injections query, so an empty one only logs an error.
