@@ -285,6 +285,11 @@ HIGHLIGHT_DECLARATION_SOURCE = (
     'fn add(a: number, b: number): number { return a + b; }\n'
     'const total = add(1, 2);\n'
 )
+HIGHLIGHT_UNKNOWN_SOURCE = 'println(missing);\n'
+HIGHLIGHT_NAMESPACE_SOURCE = (
+    'import * as geo from "./lib/highlight_geometry.tdm";\n'
+    'println(geo);\n'
+)
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -628,6 +633,8 @@ def main() -> int:
         highlight_alias_file = root / "highlight_alias.tdm"
         highlight_use_file = root / "highlight_use.tdm"
         highlight_declaration_file = root / "highlight_declaration.tdm"
+        highlight_unknown_file = root / "highlight_unknown.tdm"
+        highlight_namespace_file = root / "highlight_namespace.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -676,6 +683,8 @@ def main() -> int:
         highlight_alias_file.write_text(HIGHLIGHT_ALIAS_SOURCE)
         highlight_use_file.write_text(HIGHLIGHT_USE_SOURCE)
         highlight_declaration_file.write_text(HIGHLIGHT_DECLARATION_SOURCE)
+        highlight_unknown_file.write_text(HIGHLIGHT_UNKNOWN_SOURCE)
+        highlight_namespace_file.write_text(HIGHLIGHT_NAMESPACE_SOURCE)
 
         client = Client(lsp)
         try:
@@ -1961,6 +1970,31 @@ def main() -> int:
                 errors.append(
                     "document highlights on the function declaration did not mark "
                     f"the declaration as a write and the call as a read: {declaration_highlights}"
+                )
+
+            highlight_unknown_uri = highlight_unknown_file.as_uri()
+            open_document(
+                client, highlight_unknown_uri, HIGHLIGHT_UNKNOWN_SOURCE
+            )
+            unknown_highlights = document_highlights(
+                client, 67, highlight_unknown_uri, 0, 8
+            ).get("result")
+            if unknown_highlights is not None:
+                errors.append(
+                    "document highlights on an unknown name returned "
+                    f"{unknown_highlights}"
+                )
+            highlight_namespace_uri = highlight_namespace_file.as_uri()
+            open_document(
+                client, highlight_namespace_uri, HIGHLIGHT_NAMESPACE_SOURCE
+            )
+            namespace_highlights = document_highlights(
+                client, 68, highlight_namespace_uri, 1, 8
+            ).get("result")
+            if namespace_highlights is not None:
+                errors.append(
+                    "document highlights on a namespace import returned "
+                    f"{namespace_highlights}"
                 )
         except TimeoutError as error:
             errors.append(str(error))
