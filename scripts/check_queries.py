@@ -46,6 +46,7 @@ REQUIRED_CAPTURES = {
     "indents": ("indent", "end", "start"),
     "folds": ("fold",),
     "outline": ("item", "name", "context"),
+    "runnables": ("run",),
 }
 
 # Captures that must land on specific text in the sample. A capture name alone
@@ -172,7 +173,7 @@ def main() -> int:
             )
 
         sample_lines = SAMPLE.read_text().splitlines()
-        for name in ("highlights", "brackets", "indents", "folds", "outline"):
+        for name in ("highlights", "brackets", "indents", "folds", "outline", "runnables"):
             query = ROOT / f"languages/tdm/{name}.scm"
             compiled = run_query(grammar, query)
             if compiled.returncode != 0:
