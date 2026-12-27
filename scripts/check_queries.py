@@ -78,12 +78,18 @@ REQUIRED_CAPTURE_TEXTS = {
 # Captures that must land on a specific line of the sample, found by a marker
 # string on that line. The `?` in `f(?x: f64)` is the interface parameter
 # marker and `?.` is optional chaining: both are punctuation, not operators.
+# A member named `async` highlights as a property or function; only the
+# modifier in `async async()` reads as a keyword.
 REQUIRED_CAPTURE_LINES = {
     "highlights": (
         ("punctuation.delimiter", "f(?x: f64)", "?"),
         ("punctuation.delimiter", "g(...?rest: f64)", "?"),
         ("punctuation.delimiter", "obj?.a", "?."),
         ("punctuation.delimiter", 'obj?.["a"]', "?."),
+        ("property", "  async: f64;", "async"),
+        ("function", "  async() {}", "async"),
+        ("keyword", "  async async() {}", "async"),
+        ("function", "  async async() {}", "async"),
     ),
 }
 
