@@ -245,21 +245,18 @@
 ; `obj.method()` would read as a property instead of a method call.
 
 (call_expression
-  function: (expression
-    (primary_expression
-      (identifier) @function)))
+  function: (primary_expression
+    (identifier) @function))
 
 (call_expression
-  function: (expression
-    (primary_expression
-      (member_expression
-        property: (_) @function @function.method))))
+  function: (primary_expression
+    (member_expression
+      property: (_) @function @function.method)))
 
 (call_expression
-  function: (expression
-    (primary_expression
-      (optional_expression
-        rest: [(identifier) (property_identifier)] @function @function.method))))
+  function: (primary_expression
+    (optional_expression
+      rest: [(identifier) (property_identifier)] @function @function.method)))
 
 ; ---- operators and punctuation ------------------------------------------
 
