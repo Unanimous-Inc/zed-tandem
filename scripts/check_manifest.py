@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Check the manifest, the language config, the lockfile, the workflow and the README.
+"""Check the manifest, the language config, the lockfile, the workflow, the CHANGELOG and the README.
 
 Every claim the README makes about the tree is checked here: the docs status
 names the grammar commit extension.toml pins and the tandem.nvim commit
 src/lib.rs pins for provisioning, the file table lists every file the extension
 ships, the CI workflow runs scripts/check.sh on push and pull_request with the
-same pins, and the stale grammar-only wording is gone.
+same pins, the CHANGELOG's newest entry names the manifest version, and the
+stale grammar-only wording is gone.
 """
 
 from __future__ import annotations
@@ -184,10 +185,29 @@ def main() -> int:
             for path in sorted((ROOT / directory).rglob("*"))
             if path.is_file()
         )
-    for path in ("extension.toml", "Cargo.toml", "Cargo.lock", ".github/workflows/ci.yml"):
+    for path in (
+        "extension.toml",
+        "Cargo.toml",
+        "Cargo.lock",
+        ".github/workflows/ci.yml",
+        "CHANGELOG.md",
+    ):
         shipped.append(path)
     for path in shipped:
         check(path in table, f"README file table does not list {path}")
+
+    changelog_path = ROOT / "CHANGELOG.md"
+    check(changelog_path.is_file(), "missing CHANGELOG.md")
+    if changelog_path.is_file():
+        changelog = changelog_path.read_text()
+        newest = re.search(r"^## (\d+\.\d+\.\d+)\b", changelog, re.M)
+        check(newest is not None, "CHANGELOG.md has no version heading")
+        if newest:
+            check(
+                newest.group(1) == extension.get("version"),
+                f"CHANGELOG.md's newest entry is {newest.group(1)}, "
+                f"but extension.toml is {extension.get('version')}",
+            )
 
     workflow_path = ROOT / ".github/workflows/ci.yml"
     check(workflow_path.is_file(), "missing .github/workflows/ci.yml")
