@@ -393,7 +393,14 @@ def main() -> int:
             method in smoke,
             f"scripts/lsp_smoke.py does not exercise {method}",
         )
-    for method in ("textDocument/codeAction", "codeActionProvider"):
+    for method in (
+        "textDocument/codeAction",
+        "codeActionProvider",
+        "textDocument/hover",
+        "textDocument/definition",
+        "hoverProvider",
+        "definitionProvider",
+    ):
         check(
             f'"{method}"' in smoke,
             f"scripts/lsp_smoke.py does not exercise {method}",
