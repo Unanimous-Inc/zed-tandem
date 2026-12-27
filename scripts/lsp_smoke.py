@@ -7,9 +7,9 @@ speaks the same LSP handshake Zed does and checks the answers the extension
 depends on:
 
 - initialize advertises formatting, the quickfix code actions, hover,
-  definition, references, document symbols, signature help, inlay hints, rename
-  and document highlights, with the `initializationOptions` the extension
-  forwards from `lsp.tdm-lsp.initialization_options`;
+  definition, references, document symbols, signature help, inlay hints, rename,
+  document highlights and completion, with the `initializationOptions` the
+  extension forwards from `lsp.tdm-lsp.initialization_options`;
 - `workspace/didChangeConfiguration`, which Zed sends with the workspace
   configuration the extension returns from `lsp.tdm-lsp.settings`, does not
   disturb the server;
@@ -756,6 +756,8 @@ def main() -> int:
                 errors.append(
                     "initialize did not advertise documentHighlightProvider"
                 )
+            if not capabilities.get("completionProvider"):
+                errors.append("initialize did not advertise completionProvider")
             client.send({"method": "initialized", "params": {}})
             client.send(
                 {
