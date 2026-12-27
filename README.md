@@ -284,6 +284,8 @@ the gates.
 | `tests/sample.tdm` | the sample the query checks run against, covering the 4.13 and 6f6f509 syntax |
 | `.github/workflows/ci.yml` | runs `scripts/check.sh` on push and pull requests |
 | `CHANGELOG.md` | what changed in each extension version |
+| `LICENSE` | the MIT license the extension is published under |
+| `assets/` | the Editors logo files (SVG): logo, mark and wordmark variants for light, dark and monochrome backgrounds |
 
 There is no `injections.scm`: Tandem embeds no other language, and Zed requires
 a `@content` capture in an injections query, so an empty one only logs an error.
@@ -297,4 +299,4 @@ Neovim's capture vocabulary.
 
 ## License
 
-MIT.
+MIT. See [LICENSE](LICENSE).
