@@ -6,8 +6,8 @@ settings and runs it; everything else is the server's contract. This script
 speaks the same LSP handshake Zed does and checks the answers the extension
 depends on:
 
-- initialize advertises formatting and the quickfix code actions, with the
-  `initializationOptions` the extension forwards from
+- initialize advertises formatting, the quickfix code actions, hover and
+  definition, with the `initializationOptions` the extension forwards from
   `lsp.tdm-lsp.initialization_options`;
 - `workspace/didChangeConfiguration`, which Zed sends with the workspace
   configuration the extension returns from `lsp.tdm-lsp.settings`, does not
@@ -20,7 +20,10 @@ depends on:
 - formatting an already-formatted buffer returns no edit;
 - textDocument/codeAction returns the unused-binding rename and the
   missing-semicolon insert, a refactor-only request returns nothing, and
-  applying each edit and saving clears the diagnostic.
+  applying each edit and saving clears the diagnostic;
+- textDocument/hover shows the declaration of the name under the cursor and
+  textDocument/definition returns its location, in the same file and across
+  named and default imports.
 
 tdm-lsp is read from $TDM_LSP or PATH, and tandem from $TANDEM_BIN or PATH.
 """
@@ -572,6 +575,27 @@ def main() -> int:
                 "value", ""
             ):
                 errors.append(f"hover on the default import did not show it: {version_hover}")
+            geometry_uri = geometry.as_uri()
+            area_definition = definition(client, 18, importing_uri, 2, 9).get("result")
+            if (
+                not area_definition
+                or area_definition.get("uri") != geometry_uri
+                or area_definition.get("range", {}).get("start") != {"line": 1, "character": 10}
+            ):
+                errors.append(
+                    "definition on the imported function did not reach its file: "
+                    f"{area_definition}"
+                )
+            version_definition = definition(client, 19, importing_uri, 3, 9).get("result")
+            if (
+                not version_definition
+                or version_definition.get("uri") != geometry_uri
+                or version_definition.get("range", {}).get("start") != {"line": 2, "character": 18}
+            ):
+                errors.append(
+                    "definition on the default import did not reach its file: "
+                    f"{version_definition}"
+                )
         except TimeoutError as error:
             errors.append(str(error))
         finally:
