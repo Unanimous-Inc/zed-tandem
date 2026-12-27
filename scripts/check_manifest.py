@@ -474,12 +474,15 @@ def main() -> int:
         "textDocument/documentSymbol",
         "textDocument/signatureHelp",
         "textDocument/inlayHint",
+        "textDocument/prepareRename",
+        "textDocument/rename",
         "hoverProvider",
         "definitionProvider",
         "referencesProvider",
         "documentSymbolProvider",
         "signatureHelpProvider",
         "inlayHintProvider",
+        "renameProvider",
     ):
         check(
             f'"{method}"' in smoke,
