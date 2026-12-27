@@ -74,6 +74,9 @@ REQUIRED_CAPTURE_TEXTS = {
         "name": ("zlibVersion",),
         "context": ("extern",),
     },
+    "runnables": {
+        "run": ("main",),
+    },
 }
 
 # Captures that must land on a specific line of the sample, found by a marker
@@ -96,6 +99,9 @@ REQUIRED_CAPTURE_LINES = {
         ("keyword.operator", "const kindAs = kind x as T;", "kind"),
         ("keyword.operator", "const kindAs = kind x as T;", "as"),
         ("keyword", "export default fn (): void {}", "default"),
+    ),
+    "runnables": (
+        ("run", "fn main()", "main"),
     ),
 }
 
