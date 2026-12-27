@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.12.0
+
+- `tdm-lsp` now answers hover and go-to-definition from the declarations in the
+  file: functions, classes, interfaces, enums, type aliases, `let`/`const`
+  bindings, `extern` functions and function parameters; hover shows the
+  declaration as a `tandem` code block and definition jumps to it; run
+  `editor: hover` (`cmd-k cmd-i` on macOS, `ctrl-k ctrl-i` on Linux) and
+  `editor: go to definition` (`f12`)
+- a name an import introduces resolves to its declaration in the imported file,
+  including the default export, and the hover names the file
+- the provisioned server moves to tandem.nvim `b779968`, which adds
+  `hoverProvider` and `definitionProvider`; `TANDEM_NVIM_REV`,
+  `TANDEM_NVIM_SHA256`, the CI workflow and the README name the new commit
+- `scripts/lsp_smoke.py` checks the capabilities, hover and definition in the
+  same file and across named and default imports; `scripts/check_manifest.py`
+  checks the smoke test exercises `textDocument/hover` and
+  `textDocument/definition` and the README names hover and definition
+
 ## 0.11.0
 
 - `tdm-lsp` now offers quick fixes: with the cursor on an `unused-binding`
