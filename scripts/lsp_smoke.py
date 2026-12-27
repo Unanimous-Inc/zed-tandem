@@ -92,6 +92,25 @@ IMPORTING_SOURCE = (
     'println(area(2) + PI);\n'
     'println(version());\n'
 )
+SYMBOLS_SOURCE = (
+    'fn add(a: number, b: number): number {\n'
+    '  const total = a + b;\n'
+    '  return total;\n'
+    '}\n'
+    'class Vec {\n'
+    '  x: number;\n'
+    '}\n'
+    'interface Shape {\n'
+    '  area(): number;\n'
+    '}\n'
+    'enum Color {\n'
+    '  Red,\n'
+    '}\n'
+    'type Point = { x: number, y: number };\n'
+    'extern fn puts(s: string): void;\n'
+    'const PI: number = 3.14;\n'
+    'let count: number = 0;\n'
+)
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -272,6 +291,17 @@ def references(
     return client.wait_for(lambda m: m.get("id") == request_id)
 
 
+def document_symbols(client: Client, request_id: int, uri: str) -> dict:
+    client.send(
+        {
+            "id": request_id,
+            "method": "textDocument/documentSymbol",
+            "params": {"textDocument": {"uri": uri}},
+        }
+    )
+    return client.wait_for(lambda m: m.get("id") == request_id)
+
+
 def apply_edit(text: str, edit: dict) -> str:
     lines = text.split("\n")
     start = edit["range"]["start"]
@@ -302,6 +332,7 @@ def main() -> int:
         hover_file = root / "hover.tdm"
         geometry = root / "lib" / "geometry.tdm"
         importing = root / "importing.tdm"
+        symbols_file = root / "symbols.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -312,6 +343,7 @@ def main() -> int:
         geometry.parent.mkdir(parents=True, exist_ok=True)
         geometry.write_text(IMPORTED_SOURCE)
         importing.write_text(IMPORTING_SOURCE)
+        symbols_file.write_text(SYMBOLS_SOURCE)
 
         client = Client(lsp)
         try:
@@ -738,6 +770,36 @@ def main() -> int:
                     "references on the imported constant did not return the import, the use, "
                     f"the declaration and the imported use: {pi_references}"
                 )
+
+            symbols_uri = symbols_file.as_uri()
+            open_document(client, symbols_uri, SYMBOLS_SOURCE)
+            symbols = document_symbols(client, 27, symbols_uri).get("result")
+            if not symbols or len(symbols) != 8:
+                errors.append(
+                    f"document symbols did not list the eight top-level symbols: {symbols}"
+                )
+            else:
+                by_name = {symbol.get("name"): symbol for symbol in symbols}
+                for name, kind in (
+                    ("add", 12),
+                    ("Vec", 5),
+                    ("Shape", 11),
+                    ("Color", 10),
+                    ("Point", 26),
+                    ("puts", 12),
+                    ("PI", 14),
+                    ("count", 13),
+                ):
+                    symbol = by_name.get(name)
+                    if symbol is None:
+                        errors.append(
+                            f"document symbols did not include {name}: {symbols}"
+                        )
+                    elif symbol.get("kind") != kind:
+                        errors.append(
+                            f"document symbol {name} has kind {symbol.get('kind')}, "
+                            f"expected {kind}"
+                        )
         except TimeoutError as error:
             errors.append(str(error))
         finally:
