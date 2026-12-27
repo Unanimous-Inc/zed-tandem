@@ -2385,7 +2385,7 @@ def main() -> int:
                 link = named_links[0]
                 if (
                     link.get("range", {}).get("start") != {"line": 0, "character": 21}
-                    or link.get("range", {}).get("end") != {"line": 0, "character": 41}
+                    or link.get("range", {}).get("end") != {"line": 0, "character": 46}
                     or link.get("target") != link_geometry.as_uri()
                     or "./lib/link_geometry.tdm" not in link.get("tooltip", "")
                 ):
@@ -2398,9 +2398,9 @@ def main() -> int:
             open_document(client, link_several_uri, LINK_SEVERAL_SOURCE)
             several_links = document_links(client, 79, link_several_uri).get("result")
             expected_several = [
-                (0, 21, 41, link_geometry.as_uri()),
-                (1, 20, 39, link_version.as_uri()),
-                (2, 21, 41, link_geometry.as_uri()),
+                (0, 21, 46, link_geometry.as_uri()),
+                (1, 20, 44, link_version.as_uri()),
+                (2, 21, 46, link_geometry.as_uri()),
             ]
             if not isinstance(several_links, list) or [
                 (
@@ -2483,7 +2483,7 @@ def main() -> int:
                 link = extensionless_links[0]
                 if (
                     link.get("range", {}).get("start") != {"line": 0, "character": 21}
-                    or link.get("range", {}).get("end") != {"line": 0, "character": 37}
+                    or link.get("range", {}).get("end") != {"line": 0, "character": 42}
                     or link.get("target") != link_geometry.as_uri()
                 ):
                     errors.append(
@@ -2505,7 +2505,7 @@ def main() -> int:
                 link = directory_links[0]
                 if (
                     link.get("range", {}).get("start") != {"line": 0, "character": 21}
-                    or link.get("range", {}).get("end") != {"line": 0, "character": 32}
+                    or link.get("range", {}).get("end") != {"line": 0, "character": 37}
                     or link.get("target") != link_pkg.as_uri()
                 ):
                     errors.append(
@@ -2525,7 +2525,7 @@ def main() -> int:
                 link = single_links[0]
                 if (
                     link.get("range", {}).get("start") != {"line": 0, "character": 21}
-                    or link.get("range", {}).get("end") != {"line": 0, "character": 41}
+                    or link.get("range", {}).get("end") != {"line": 0, "character": 46}
                     or link.get("target") != link_geometry.as_uri()
                 ):
                     errors.append(
