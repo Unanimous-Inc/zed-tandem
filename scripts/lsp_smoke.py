@@ -254,6 +254,8 @@ RENAME_DEFAULT_IMPORT_SOURCE = (
     'import version from "./lib/rename_version.tdm";\n'
     'println(version());\n'
 )
+RENAME_INVALID_SOURCE = 'const value = 1;\nprintln(value);\n'
+RENAME_UNKNOWN_NAME_SOURCE = 'println(missing);\n'
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -572,6 +574,8 @@ def main() -> int:
         rename_alias_file = root / "rename_alias.tdm"
         rename_version = root / "lib" / "rename_version.tdm"
         rename_default_file = root / "rename_default.tdm"
+        rename_invalid_file = root / "rename_invalid.tdm"
+        rename_unknown_name_file = root / "rename_unknown_name.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -611,6 +615,8 @@ def main() -> int:
         rename_alias_file.write_text(RENAME_ALIAS_SOURCE)
         rename_version.write_text(RENAME_DEFAULT_SOURCE)
         rename_default_file.write_text(RENAME_DEFAULT_IMPORT_SOURCE)
+        rename_invalid_file.write_text(RENAME_INVALID_SOURCE)
+        rename_unknown_name_file.write_text(RENAME_UNKNOWN_NAME_SOURCE)
 
         client = Client(lsp)
         try:
@@ -1691,6 +1697,27 @@ def main() -> int:
                 errors.append(
                     "rename on the default import did not stay in the current file: "
                     f"{default_rename}"
+                )
+
+            rename_invalid_uri = rename_invalid_file.as_uri()
+            open_document(client, rename_invalid_uri, RENAME_INVALID_SOURCE)
+            invalid_rename = rename(
+                client, 59, rename_invalid_uri, 0, 6, "1bad"
+            ).get("result")
+            if invalid_rename is not None:
+                errors.append(
+                    f"rename with an invalid new name returned {invalid_rename}"
+                )
+            rename_unknown_name_uri = rename_unknown_name_file.as_uri()
+            open_document(
+                client, rename_unknown_name_uri, RENAME_UNKNOWN_NAME_SOURCE
+            )
+            unknown_rename = rename(
+                client, 60, rename_unknown_name_uri, 0, 8, "renamed"
+            ).get("result")
+            if unknown_rename is not None:
+                errors.append(
+                    f"rename on an unknown name returned {unknown_rename}"
                 )
         except TimeoutError as error:
             errors.append(str(error))
