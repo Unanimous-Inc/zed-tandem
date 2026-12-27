@@ -6,9 +6,9 @@ settings and runs it; everything else is the server's contract. This script
 speaks the same LSP handshake Zed does and checks the answers the extension
 depends on:
 
-- initialize advertises formatting, the quickfix code actions, hover and
-  definition, with the `initializationOptions` the extension forwards from
-  `lsp.tdm-lsp.initialization_options`;
+- initialize advertises formatting, the quickfix code actions, hover,
+  definition, references and document symbols, with the `initializationOptions`
+  the extension forwards from `lsp.tdm-lsp.initialization_options`;
 - `workspace/didChangeConfiguration`, which Zed sends with the workspace
   configuration the extension returns from `lsp.tdm-lsp.settings`, does not
   disturb the server;
@@ -23,7 +23,15 @@ depends on:
   applying each edit and saving clears the diagnostic;
 - textDocument/hover shows the declaration of the name under the cursor and
   textDocument/definition returns its location, in the same file and across
-  named and default imports.
+  named and default imports;
+- textDocument/references returns the declaration and every use of the name
+  under the cursor — a local binding, a function parameter, a function or a
+  constant — in the same file and across imports, and nothing for an unknown
+  name;
+- textDocument/documentSymbol lists the file's functions, classes, interfaces,
+  enums, type aliases, `extern` functions and `let`/`const` bindings with their
+  kinds, declaration and name ranges and function parameters as children, an
+  empty list for an empty file and nothing for a missing file.
 
 tdm-lsp is read from $TDM_LSP or PATH, and tandem from $TANDEM_BIN or PATH.
 """
@@ -318,6 +326,10 @@ def main() -> int:
                 errors.append("initialize did not advertise hoverProvider")
             if not capabilities.get("definitionProvider"):
                 errors.append("initialize did not advertise definitionProvider")
+            if not capabilities.get("referencesProvider"):
+                errors.append("initialize did not advertise referencesProvider")
+            if not capabilities.get("documentSymbolProvider"):
+                errors.append("initialize did not advertise documentSymbolProvider")
             client.send({"method": "initialized", "params": {}})
             client.send(
                 {
