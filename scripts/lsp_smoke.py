@@ -303,6 +303,10 @@ COMPLETION_IMPORTING_SOURCE = (
 )
 COMPLETION_EMPTY_SOURCE = ""
 COMPLETION_PREFIX_SOURCE = 'const value = 1;\n'
+COMPLETION_COLLISION_SOURCE = (
+    'fn f(value: number): number { return value; }\n'
+    'const value = 2;\n'
+)
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -677,6 +681,7 @@ def main() -> int:
         completion_importing_file = root / "completion_importing.tdm"
         completion_empty_file = root / "completion_empty.tdm"
         completion_prefix_file = root / "completion_prefix.tdm"
+        completion_collision_file = root / "completion_collision.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -733,6 +738,7 @@ def main() -> int:
         completion_importing_file.write_text(COMPLETION_IMPORTING_SOURCE)
         completion_empty_file.write_text(COMPLETION_EMPTY_SOURCE)
         completion_prefix_file.write_text(COMPLETION_PREFIX_SOURCE)
+        completion_collision_file.write_text(COMPLETION_COLLISION_SOURCE)
 
         client = Client(lsp)
         try:
@@ -2173,6 +2179,33 @@ def main() -> int:
                     errors.append(
                         "completion did not filter by the prefix before the "
                         f"cursor: {items}"
+                    )
+
+            completion_collision_uri = completion_collision_file.as_uri()
+            open_document(
+                client, completion_collision_uri, COMPLETION_COLLISION_SOURCE
+            )
+            collision_completion = completion(
+                client, 73, completion_collision_uri, 0, 20
+            ).get("result")
+            if not isinstance(collision_completion, dict):
+                errors.append(
+                    f"completion with a name collision returned {collision_completion}"
+                )
+            else:
+                matches = [
+                    item
+                    for item in collision_completion.get("items", [])
+                    if item.get("label") == "value"
+                ]
+                if (
+                    len(matches) != 1
+                    or matches[0].get("kind") != 6
+                    or matches[0].get("detail") != "value: number"
+                ):
+                    errors.append(
+                        "completion did not prefer the scoped declaration on a "
+                        f"name collision: {matches}"
                     )
         except TimeoutError as error:
             errors.append(str(error))
