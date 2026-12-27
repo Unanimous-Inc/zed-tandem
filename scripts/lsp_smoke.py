@@ -290,6 +290,10 @@ HIGHLIGHT_NAMESPACE_SOURCE = (
     'import * as geo from "./lib/highlight_geometry.tdm";\n'
     'println(geo);\n'
 )
+COMPLETION_SOURCE = (
+    'fn add(a: number, b: number): number { return a + b; }\n'
+    'const value = add(1, 2);\n'
+)
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -565,6 +569,29 @@ def document_highlights(
     return client.wait_for(lambda m: m.get("id") == request_id)
 
 
+def completion(
+    client: Client, request_id: int, uri: str, line: int, character: int
+) -> dict:
+    client.send(
+        {
+            "id": request_id,
+            "method": "textDocument/completion",
+            "params": {
+                "textDocument": {"uri": uri},
+                "position": {"line": line, "character": character},
+            },
+        }
+    )
+    return client.wait_for(lambda m: m.get("id") == request_id)
+
+
+def completion_item(items: list[dict], label: str) -> dict | None:
+    for item in items or []:
+        if item.get("label") == label:
+            return item
+    return None
+
+
 def apply_edit(text: str, edit: dict) -> str:
     lines = text.split("\n")
     start = edit["range"]["start"]
@@ -635,6 +662,7 @@ def main() -> int:
         highlight_declaration_file = root / "highlight_declaration.tdm"
         highlight_unknown_file = root / "highlight_unknown.tdm"
         highlight_namespace_file = root / "highlight_namespace.tdm"
+        completion_file = root / "completion.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -685,6 +713,7 @@ def main() -> int:
         highlight_declaration_file.write_text(HIGHLIGHT_DECLARATION_SOURCE)
         highlight_unknown_file.write_text(HIGHLIGHT_UNKNOWN_SOURCE)
         highlight_namespace_file.write_text(HIGHLIGHT_NAMESPACE_SOURCE)
+        completion_file.write_text(COMPLETION_SOURCE)
 
         client = Client(lsp)
         try:
@@ -1998,6 +2027,51 @@ def main() -> int:
                     "document highlights on a namespace import returned "
                     f"{namespace_highlights}"
                 )
+
+            completion_uri = completion_file.as_uri()
+            open_document(client, completion_uri, COMPLETION_SOURCE)
+            declarations_completion = completion(
+                client, 69, completion_uri, 0, 39
+            ).get("result")
+            if not isinstance(declarations_completion, dict):
+                errors.append(
+                    "completion in the current file returned "
+                    f"{declarations_completion}"
+                )
+            else:
+                if declarations_completion.get("isIncomplete") is not False:
+                    errors.append(
+                        "completion in the current file is incomplete: "
+                        f"{declarations_completion}"
+                    )
+                items = declarations_completion.get("items", [])
+                add_item = completion_item(items, "add")
+                if (
+                    add_item is None
+                    or add_item.get("kind") != 3
+                    or "fn add" not in add_item.get("detail", "")
+                ):
+                    errors.append(
+                        "completion did not offer the function with its "
+                        f"signature: {add_item}"
+                    )
+                value_item = completion_item(items, "value")
+                if value_item is None or value_item.get("kind") != 21:
+                    errors.append(
+                        "completion did not offer the constant with its kind: "
+                        f"{value_item}"
+                    )
+                for parameter in ("a", "b"):
+                    parameter_item = completion_item(items, parameter)
+                    if (
+                        parameter_item is None
+                        or parameter_item.get("kind") != 6
+                        or parameter_item.get("detail") != f"{parameter}: number"
+                    ):
+                        errors.append(
+                            "completion did not offer the parameter "
+                            f"{parameter}: {parameter_item}"
+                        )
         except TimeoutError as error:
             errors.append(str(error))
         finally:
