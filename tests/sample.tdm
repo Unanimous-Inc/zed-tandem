@@ -213,5 +213,5 @@ fn main() {
   }
 
   defer println("bye");
-  println(this, super);
+  println(this);
 }
