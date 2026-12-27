@@ -235,6 +235,11 @@ RENAME_SOURCE = (
     'println(value);\n'
 )
 RENAME_UNKNOWN_SOURCE = 'fn main(): void { println(missing); }\n'
+RENAME_PARAMETER_SOURCE = (
+    'fn add(a: number, b: number): number {\n'
+    '  return a + b;\n'
+    '}\n'
+)
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -547,6 +552,7 @@ def main() -> int:
         inlay_non_function_file = root / "inlay_non_function.tdm"
         rename_file = root / "rename.tdm"
         rename_unknown_file = root / "rename_unknown.tdm"
+        rename_parameter_file = root / "rename_parameter.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -580,6 +586,7 @@ def main() -> int:
         inlay_non_function_file.write_text(INLAY_NON_FUNCTION_SOURCE)
         rename_file.write_text(RENAME_SOURCE)
         rename_unknown_file.write_text(RENAME_UNKNOWN_SOURCE)
+        rename_parameter_file.write_text(RENAME_PARAMETER_SOURCE)
 
         client = Client(lsp)
         try:
@@ -1515,6 +1522,40 @@ def main() -> int:
                 errors.append(
                     "rename on the local binding did not return the declaration and "
                     f"use edits: {local_rename}"
+                )
+
+            rename_parameter_uri = rename_parameter_file.as_uri()
+            open_document(
+                client, rename_parameter_uri, RENAME_PARAMETER_SOURCE
+            )
+            parameter_rename = rename(
+                client, 55, rename_parameter_uri, 1, 9, "left"
+            ).get("result")
+            parameter_edits = (parameter_rename or {}).get("changes", {}).get(
+                rename_parameter_uri, []
+            )
+            if [
+                (
+                    edit.get("range", {}).get("start"),
+                    edit.get("range", {}).get("end"),
+                    edit.get("newText"),
+                )
+                for edit in parameter_edits
+            ] != [
+                (
+                    {"line": 0, "character": 7},
+                    {"line": 0, "character": 8},
+                    "left",
+                ),
+                (
+                    {"line": 1, "character": 9},
+                    {"line": 1, "character": 10},
+                    "left",
+                ),
+            ]:
+                errors.append(
+                    "rename on the parameter did not return the declaration and use "
+                    f"edits: {parameter_rename}"
                 )
         except TimeoutError as error:
             errors.append(str(error))
