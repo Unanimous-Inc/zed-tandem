@@ -535,6 +535,26 @@ def main() -> int:
             "without a target",
             "README must say an unresolved import keeps its range without a target",
         ),
+        (
+            "run button",
+            "README must mention the run button for fn main",
+        ),
+        (
+            "runnables.scm",
+            "README must name runnables.scm",
+        ),
+        (
+            "tandem-run",
+            "README must name the tandem-run runnable tag",
+        ),
+        (
+            "fn main",
+            "README must say the runnable marks fn main",
+        ),
+        (
+            "tags",
+            "README must show the task tags field",
+        ),
     ):
         check(phrase in readme_flat, why)
 
