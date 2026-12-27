@@ -271,6 +271,43 @@ mod tests {
     }
 
     #[test]
+    fn malformed_settings_are_treated_as_no_settings() {
+        assert_eq!(ServerSettings::from_json("{not json"), ServerSettings::default());
+        assert_eq!(ServerSettings::from_json("[]"), ServerSettings::default());
+        assert_eq!(ServerSettings::from_json("null"), ServerSettings::default());
+    }
+
+    #[test]
+    fn unknown_fields_are_ignored() {
+        let settings = ServerSettings::from_json(
+            r#"{"binary": {"path": "/opt/tdm/tdm-lsp"}, "unknown": true}"#,
+        );
+        assert_eq!(settings.binary_path(), Some("/opt/tdm/tdm-lsp"));
+    }
+
+    #[test]
+    fn a_null_binary_section_is_no_settings() {
+        let settings = ServerSettings::from_json(r#"{"binary": null}"#);
+        assert_eq!(settings, ServerSettings::default());
+    }
+
+    #[test]
+    fn empty_arguments_and_env_are_empty() {
+        let settings = ServerSettings::from_json(r#"{"binary": {"arguments": [], "env": {}}}"#);
+        assert!(settings.arguments.is_empty());
+        assert!(settings.env.is_empty());
+    }
+
+    #[test]
+    fn command_without_settings_keeps_the_shell_environment() {
+        let settings = ServerSettings::from_json("{}");
+        let shell = env(&[("PATH", "/usr/bin"), ("TANDEM_BIN", "/usr/local/bin/tandem")]);
+        let command = settings.command("/usr/bin/tdm-lsp".to_string(), Vec::new(), shell.clone());
+        assert_eq!(command.env, shell);
+        assert!(command.args.is_empty());
+    }
+
+    #[test]
     fn merge_env_applies_every_override() {
         let merged = merge_env(
             env(&[("PATH", "/usr/bin"), ("HOME", "/home/arti")]),
