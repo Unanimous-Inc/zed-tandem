@@ -25,7 +25,7 @@ import sys
 import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-QUERY_FILES = ("highlights", "brackets", "indents", "folds", "outline")
+QUERY_FILES = ("highlights", "brackets", "indents", "folds", "outline", "runnables")
 STALE_PHRASES = (
     "not wired here yet",
     "grammar-only extension",
@@ -220,6 +220,14 @@ def main() -> int:
         check(path.is_file(), f"missing query file {path.relative_to(ROOT)}")
         if path.is_file():
             check(path.read_text().strip() != "", f"{path.relative_to(ROOT)} is empty")
+    runnables = ROOT / "languages/tdm/runnables.scm"
+    if runnables.is_file():
+        query = runnables.read_text()
+        check("@run" in query, "languages/tdm/runnables.scm must capture @run")
+        check(
+            "tandem-run" in query,
+            "languages/tdm/runnables.scm must set the tandem-run tag",
+        )
     check(
         not (ROOT / "languages/tdm/injections.scm").exists(),
         "injections.scm must not exist: Zed requires a content capture in it and Tandem embeds no other language",
@@ -534,6 +542,26 @@ def main() -> int:
         (
             "without a target",
             "README must say an unresolved import keeps its range without a target",
+        ),
+        (
+            "run button",
+            "README must mention the run button for fn main",
+        ),
+        (
+            "runnables.scm",
+            "README must name runnables.scm",
+        ),
+        (
+            "tandem-run",
+            "README must name the tandem-run runnable tag",
+        ),
+        (
+            "fn main",
+            "README must say the runnable marks fn main",
+        ),
+        (
+            "tags",
+            "README must show the task tags field",
         ),
     ):
         check(phrase in readme_flat, why)

@@ -46,6 +46,7 @@ REQUIRED_CAPTURES = {
     "indents": ("indent", "end", "start"),
     "folds": ("fold",),
     "outline": ("item", "name", "context"),
+    "runnables": ("run",),
 }
 
 # Captures that must land on specific text in the sample. A capture name alone
@@ -73,6 +74,9 @@ REQUIRED_CAPTURE_TEXTS = {
         "name": ("zlibVersion",),
         "context": ("extern",),
     },
+    "runnables": {
+        "run": ("main",),
+    },
 }
 
 # Captures that must land on a specific line of the sample, found by a marker
@@ -96,6 +100,9 @@ REQUIRED_CAPTURE_LINES = {
         ("keyword.operator", "const kindAs = kind x as T;", "as"),
         ("keyword", "export default fn (): void {}", "default"),
     ),
+    "runnables": (
+        ("run", "fn main()", "main"),
+    ),
 }
 
 # Captures that must not appear on the sample: `?.` is punctuation, not an
@@ -103,6 +110,9 @@ REQUIRED_CAPTURE_LINES = {
 FORBIDDEN_CAPTURE_TEXTS = {
     "highlights": {
         "operator": ("?.",),
+    },
+    "runnables": {
+        "run": ("add", "dist", "fetchData"),
     },
 }
 
@@ -172,7 +182,7 @@ def main() -> int:
             )
 
         sample_lines = SAMPLE.read_text().splitlines()
-        for name in ("highlights", "brackets", "indents", "folds", "outline"):
+        for name in ("highlights", "brackets", "indents", "folds", "outline", "runnables"):
             query = ROOT / f"languages/tdm/{name}.scm"
             compiled = run_query(grammar, query)
             if compiled.returncode != 0:

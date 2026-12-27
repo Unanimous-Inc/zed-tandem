@@ -3,8 +3,8 @@
 Tandem (`.tdm`) support for [Zed](https://zed.dev): syntax highlighting,
 brackets, folds, indentation, an outline, snippets, diagnostics, quick fixes,
 hover, go-to-definition, references, document symbols, signature help, inlay
-hints, rename, document highlights, completion, document links and formatting
-through `tdm-lsp`.
+hints, rename, document highlights, completion, document links, a run button
+for `fn main` and formatting through `tdm-lsp`.
 
 The tree-sitter grammar lives in
 [Unanimous-Inc/tandem-treesitter](https://github.com/Unanimous-Inc/tandem-treesitter)
@@ -15,7 +15,7 @@ extension. The language is Tandem,
 **Docs status:** documents the extension against Tandem 4.13.0,
 tandem-treesitter at `6f6f509` (the commit `extension.toml` pins) and
 tandem.nvim at `bad170e` (the commit `src/lib.rs` pins for provisioning),
-checked at `5402a33`.
+checked at `126e3d3`.
 
 ## Install
 
@@ -210,6 +210,28 @@ document links by default (`lsp_document_links` is `true`); hover the source
 string to see the tooltip and cmd-click it (ctrl-click on Linux) to open the
 imported file.
 
+The extension also marks `fn main` as runnable: Zed shows a run button in the
+gutter next to it, and clicking it runs the task tagged `tandem-run`. Bind the
+tag to a task in your project's `.zed/tasks.json` (or the global
+`tasks.json`):
+
+```json
+[
+  {
+    "label": "tandem: run current file",
+    "command": "tandem",
+    "args": ["run", "\"$ZED_FILE\""],
+    "save": "current",
+    "allow_concurrent_runs": true,
+    "tags": ["tandem-run"]
+  }
+]
+```
+
+Only a function named `main` is marked; other functions get no run button. The
+Tandem repository's `.zed/tasks.json` tags its `tandem: run current file` task
+with `tandem-run`.
+
 ## Settings
 
 The extension honors Zed's `lsp.tdm-lsp` settings (`zed: open settings` opens
@@ -382,7 +404,7 @@ parts that live in this repository.
     ```toml
     [tandem]
     submodule = "extensions/tandem"
-    version = "0.19.0"
+    version = "0.20.0"
     ```
 
   - Run `pnpm sort-extensions` so `extensions.toml` and `.gitmodules` are
@@ -413,8 +435,9 @@ parts that live in this repository.
   bundled server or build output, the README's submission checklist) and the
   claims in this README.
 - `scripts/check_queries.py` — every query compiles against the grammar commit
-  `extension.toml` pins, `tests/sample.tdm` parses cleanly, and the 4.13 and
-  6f6f509 nodes are captured by the text and the line they land on. Needs the
+  `extension.toml` pins, `tests/sample.tdm` parses cleanly, the 4.13 and
+  6f6f509 nodes are captured by the text and the line they land on, and the
+  runnable query captures `fn main` and no other function. Needs the
   `tree-sitter` CLI (`TREE_SITTER` overrides the path) and either network access
   to clone the grammar or `TANDEM_TREESITTER_DIR` pointing at a checkout.
 - `scripts/check_snippets.py` — the snippets file is valid JSON in Zed's snippet
@@ -479,6 +502,7 @@ the gates.
 | `languages/tdm/indents.scm` | syntax-aware indentation |
 | `languages/tdm/folds.scm` | fold ranges, including `extern` and interface parameter lists |
 | `languages/tdm/outline.scm` | the outline panel and symbol search, including `extern` declarations |
+| `languages/tdm/runnables.scm` | marks `fn main` as runnable for Zed's inline run button, tagged `tandem-run` |
 | `snippets/tandem.json` | the Tandem snippets Zed offers in completions |
 | `scripts/check.sh` | runs every gate below |
 | `scripts/check_manifest.py` | manifest, lockfile, language config, snippets registration, workflow pins and README checks |

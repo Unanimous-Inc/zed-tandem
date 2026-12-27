@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.20.0
+
+- the extension now ships `languages/tdm/runnables.scm`, so Zed shows a run
+  button in the gutter next to `fn main`; clicking it runs the task tagged
+  `tandem-run`, which a project binds in `.zed/tasks.json` (the Tandem
+  repository's `tandem: run current file` task carries the tag); only a
+  function named `main` is marked
+- `scripts/check_queries.py` compiles `runnables.scm` against the pinned
+  grammar and checks the `@run` capture lands on `fn main` and on no other
+  function; `scripts/check_manifest.py` requires `runnables.scm` to capture
+  `@run` with the `tandem-run` tag and the README to document the run button,
+  the tag and the task snippet
+
 ## 0.19.0
 
 - `tdm-lsp` now answers `textDocument/documentLink` for import statements: each
