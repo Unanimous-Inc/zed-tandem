@@ -440,10 +440,12 @@ def main() -> int:
         "textDocument/definition",
         "textDocument/references",
         "textDocument/documentSymbol",
+        "textDocument/signatureHelp",
         "hoverProvider",
         "definitionProvider",
         "referencesProvider",
         "documentSymbolProvider",
+        "signatureHelpProvider",
     ):
         check(
             f'"{method}"' in smoke,
