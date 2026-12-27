@@ -163,6 +163,17 @@ NO_PARAMETERS_SIGNATURE_SOURCE = (
     '  greet();\n'
     '}\n'
 )
+UNKNOWN_CALLEE_SIGNATURE_SOURCE = (
+    'fn main(): void {\n'
+    '  missing(1);\n'
+    '}\n'
+)
+NON_FUNCTION_SIGNATURE_SOURCE = (
+    'const value = 1;\n'
+    'fn main(): void {\n'
+    '  value(1);\n'
+    '}\n'
+)
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -410,6 +421,8 @@ def main() -> int:
         importing_signature_file = root / "importing_signature.tdm"
         extern_signature_file = root / "extern_signature.tdm"
         no_parameters_signature_file = root / "no_parameters_signature.tdm"
+        unknown_callee_file = root / "unknown_callee.tdm"
+        non_function_file = root / "non_function.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -430,6 +443,8 @@ def main() -> int:
         importing_signature_file.write_text(IMPORTING_SIGNATURE_SOURCE)
         extern_signature_file.write_text(EXTERN_SIGNATURE_SOURCE)
         no_parameters_signature_file.write_text(NO_PARAMETERS_SIGNATURE_SOURCE)
+        unknown_callee_file.write_text(UNKNOWN_CALLEE_SIGNATURE_SOURCE)
+        non_function_file.write_text(NON_FUNCTION_SIGNATURE_SOURCE)
 
         client = Client(lsp)
         try:
@@ -1115,6 +1130,44 @@ def main() -> int:
                 errors.append(
                     "signature help on the no-parameter function did not show its "
                     f"signature: {no_parameters_signature}"
+                )
+
+            outside_signature = signature_help(
+                client, 39, signature_uri, 1, 14
+            ).get("result")
+            if outside_signature is not None:
+                errors.append(
+                    f"signature help outside a call returned {outside_signature}"
+                )
+            closed_signature = signature_help(
+                client, 40, signature_uri, 1, 23
+            ).get("result")
+            if closed_signature is not None:
+                errors.append(
+                    "signature help after the call closed returned "
+                    f"{closed_signature}"
+                )
+            unknown_callee_uri = unknown_callee_file.as_uri()
+            open_document(
+                client, unknown_callee_uri, UNKNOWN_CALLEE_SIGNATURE_SOURCE
+            )
+            unknown_callee_signature = signature_help(
+                client, 41, unknown_callee_uri, 1, 10
+            ).get("result")
+            if unknown_callee_signature is not None:
+                errors.append(
+                    "signature help on an unknown callee returned "
+                    f"{unknown_callee_signature}"
+                )
+            non_function_uri = non_function_file.as_uri()
+            open_document(client, non_function_uri, NON_FUNCTION_SIGNATURE_SOURCE)
+            non_function_signature = signature_help(
+                client, 42, non_function_uri, 2, 8
+            ).get("result")
+            if non_function_signature is not None:
+                errors.append(
+                    "signature help on a non-function callee returned "
+                    f"{non_function_signature}"
                 )
         except TimeoutError as error:
             errors.append(str(error))
