@@ -19,6 +19,18 @@ const TANDEM_NVIM_REV: &str = "1019a4ef3b1b8c142be1716659a369a11da52739";
 /// truncated file cannot run as the server.
 const TANDEM_NVIM_SHA256: &str = "b270a1f1035d75fcc22d1102332fd26cb71f1e7ad8d2a6d33b9e2a8babbdd0aa";
 
+/// The pinned server: the tandem.nvim commit and the SHA-256 of its
+/// `bin/tdm-lsp.mjs`. Both are checked before the script runs.
+struct ServerPin<'a> {
+    rev: &'a str,
+    sha256: &'a str,
+}
+
+const SERVER_PIN: ServerPin<'static> = ServerPin {
+    rev: TANDEM_NVIM_REV,
+    sha256: TANDEM_NVIM_SHA256,
+};
+
 /// Tandem's language server is `tdm-lsp`, a small stdio server that asks the
 /// compiler for its diagnostics (`tandem check`, `tandem lint`) and its layout
 /// (`tandem fmt`). It ships with Unanimous-Inc/tandem.nvim's `bin/`, which
@@ -49,7 +61,7 @@ impl zed::Extension for TandemExtension {
             });
         }
 
-        let script = provision_server(&mut ZedHost { language_server_id }, TANDEM_NVIM_REV)?;
+        let script = provision_server(&mut ZedHost { language_server_id }, &SERVER_PIN)?;
         let node = node_for_script(zed::node_binary_path().ok(), |name| worktree.which(name))
             .ok_or_else(no_node_message)?;
         Ok(zed::Command {
@@ -170,17 +182,19 @@ impl ProvisionHost for ZedHost<'_> {
 
 /// Downloads `bin/tdm-lsp.mjs` from tandem.nvim at the pinned commit into the
 /// extension's working directory and returns its absolute path. The file is
-/// kept between runs, so the download happens once per pinned commit, and it
-/// is moved into place only after the whole script arrived, so a failed
-/// download is retried on the next start instead of leaving a broken server.
-fn provision_server(host: &mut impl ProvisionHost, rev: &str) -> Result<String, String> {
-    let file = server_file(rev);
+/// kept between runs, so the download happens once per pinned commit; it is
+/// checked against the pinned SHA-256 and moved into place only after the
+/// whole script arrived, so a failed or changed download is retried on the
+/// next start instead of leaving a broken server.
+fn provision_server(host: &mut impl ProvisionHost, pin: &ServerPin) -> Result<String, String> {
+    let file = server_file(pin.rev);
     if !host.exists(&file) {
         host.set_status(Status::Downloading);
-        let url = server_url(rev);
+        let url = server_url(pin.rev);
         let partial = format!("{file}.download");
         let downloaded = host
             .download(&url, &partial)
+            .and_then(|()| verify_download(host, &partial, pin.sha256))
             .and_then(|()| host.rename(&partial, &file));
         if let Err(error) = downloaded {
             let _ = host.remove(&partial);
@@ -201,6 +215,21 @@ fn provision_server(host: &mut impl ProvisionHost, rev: &str) -> Result<String, 
         .join(&file)
         .to_string_lossy()
         .into_owned())
+}
+
+/// Checks the downloaded script against the pinned digest before it is moved
+/// into place. A mismatch is refused, naming both digests.
+fn verify_download(host: &impl ProvisionHost, path: &str, expected: &str) -> Result<(), String> {
+    let bytes = host
+        .read(path)
+        .map_err(|error| format!("cannot read the downloaded server: {error}"))?;
+    let actual = sha256::hex(&bytes);
+    if actual != expected {
+        return Err(format!(
+            "checksum mismatch for the downloaded server: expected {expected}, got {actual}"
+        ));
+    }
+    Ok(())
 }
 
 fn env_value<'a>(env: &'a [(String, String)], name: &str) -> Option<&'a str> {
@@ -413,6 +442,6 @@ mod tests {
         assert!(message.contains("tandem.nvim"), "{message}");
         assert!(message.contains("TANDEM_LSP"), "{message}");
     }
-}
+
 
 zed::register_extension!(TandemExtension);
