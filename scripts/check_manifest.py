@@ -361,6 +361,27 @@ def main() -> int:
     ):
         check(phrase in readme, why)
 
+    readme_flat = re.sub(r"\s+", " ", readme)
+    for phrase, why in (
+        (
+            "quick fixes",
+            "README must mention the tdm-lsp quick fixes",
+        ),
+        (
+            "editor: toggle code actions",
+            "README must say how to run code actions in Zed",
+        ),
+        (
+            "renames the binding to `_name`",
+            "README must say the unused-binding quick fix renames the binding to _name",
+        ),
+        (
+            "inserts `;` at the end of the previous non-empty line",
+            "README must say the missing-semicolon quick fix inserts ; on the previous line",
+        ),
+    ):
+        check(phrase in readme_flat, why)
+
     smoke = (ROOT / "scripts/lsp_smoke.py").read_text()
     for method in (
         "initializationOptions",
