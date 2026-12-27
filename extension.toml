@@ -14,7 +14,7 @@ snippets = ["./snippets/tandem.json"]
 # installed extension. Bump this line when tandem-treesitter changes.
 [grammars.tandem]
 repository = "https://github.com/Unanimous-Inc/tandem-treesitter"
-rev = "6f6f5096444a7ae74a334cb9d7652191b3a69f13"
+rev = "38c8571baa323f2443bcf1eeddc077f4bddde8f5"
 
 # Diagnostics and formatting: Zed takes them from a language server, and a
 # language server can only be registered from Rust, so this section is what
