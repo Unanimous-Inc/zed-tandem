@@ -192,6 +192,11 @@ INLAY_SAME_NAME_SOURCE = (
     'const a = 1;\n'
     'const value = add(a, 2);\n'
 )
+INLAY_NESTED_SOURCE = (
+    'fn inner(x: number, y: number): number { return x + y; }\n'
+    'fn outer(a: number, b: number): number { return a + b; }\n'
+    'const value = outer(inner(1, 2), 3);\n'
+)
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -457,6 +462,7 @@ def main() -> int:
         non_function_file = root / "non_function.tdm"
         inlay_file = root / "inlay.tdm"
         inlay_same_name_file = root / "inlay_same_name.tdm"
+        inlay_nested_file = root / "inlay_nested.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -481,6 +487,7 @@ def main() -> int:
         non_function_file.write_text(NON_FUNCTION_SIGNATURE_SOURCE)
         inlay_file.write_text(INLAY_SOURCE)
         inlay_same_name_file.write_text(INLAY_SAME_NAME_SOURCE)
+        inlay_nested_file.write_text(INLAY_NESTED_SOURCE)
 
         client = Client(lsp)
         try:
@@ -1243,6 +1250,25 @@ def main() -> int:
                 errors.append(
                     "inlay hints did not skip the argument that is already the "
                     f"parameter name: {same_name_hints}"
+                )
+
+            nested_inlay_uri = inlay_nested_file.as_uri()
+            open_document(client, nested_inlay_uri, INLAY_NESTED_SOURCE)
+            nested_hints = inlay_hints(
+                client, 45, nested_inlay_uri, FULL_RANGE
+            ).get("result")
+            expected_nested = [
+                ({"line": 2, "character": 20}, "a:"),
+                ({"line": 2, "character": 26}, "x:"),
+                ({"line": 2, "character": 29}, "y:"),
+                ({"line": 2, "character": 33}, "b:"),
+            ]
+            if not nested_hints or [
+                (hint.get("position"), hint.get("label")) for hint in nested_hints
+            ] != expected_nested:
+                errors.append(
+                    "inlay hints on the nested calls did not show the parameter names: "
+                    f"{nested_hints}"
                 )
         except TimeoutError as error:
             errors.append(str(error))
