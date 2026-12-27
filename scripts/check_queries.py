@@ -90,6 +90,11 @@ REQUIRED_CAPTURE_LINES = {
         ("function", "  async() {}", "async"),
         ("keyword", "  async async() {}", "async"),
         ("function", "  async async() {}", "async"),
+        ("keyword.operator", "const asserted = !x as T;", "as"),
+        ("operator", "const asserted = !x as T;", "!"),
+        ("keyword.operator", "const kindAs = kind x as T;", "kind"),
+        ("keyword.operator", "const kindAs = kind x as T;", "as"),
+        ("keyword", "export default fn (): void {}", "default"),
     ),
 }
 
