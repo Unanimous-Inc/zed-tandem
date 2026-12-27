@@ -125,6 +125,7 @@ PARAMETERS_SOURCE = (
     '  return a + b;\n'
     '}\n'
 )
+EMPTY_SOURCE = ''
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -349,6 +350,7 @@ def main() -> int:
         symbols_file = root / "symbols.tdm"
         ranges_file = root / "ranges.tdm"
         parameters_file = root / "parameters.tdm"
+        empty_file = root / "empty.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -362,6 +364,7 @@ def main() -> int:
         symbols_file.write_text(SYMBOLS_SOURCE)
         ranges_file.write_text(RANGES_SOURCE)
         parameters_file.write_text(PARAMETERS_SOURCE)
+        empty_file.write_text(EMPTY_SOURCE)
 
         client = Client(lsp)
         try:
@@ -889,6 +892,21 @@ def main() -> int:
                         != {"line": 0, "character": 18}
                     ):
                         errors.append(f"unexpected second parameter child: {second}")
+
+            empty_uri = empty_file.as_uri()
+            open_document(client, empty_uri, EMPTY_SOURCE)
+            empty_symbols = document_symbols(client, 30, empty_uri).get("result")
+            if empty_symbols != []:
+                errors.append(
+                    f"document symbols of an empty file returned {empty_symbols}"
+                )
+            missing_symbols = document_symbols(
+                client, 31, (root / "missing.tdm").as_uri()
+            ).get("result")
+            if missing_symbols is not None:
+                errors.append(
+                    f"document symbols of a missing file returned {missing_symbols}"
+                )
         except TimeoutError as error:
             errors.append(str(error))
         finally:
