@@ -145,6 +145,14 @@ The outline is the **`outline: toggle`** action (`cmd-shift-o` on macOS,
 `ctrl-shift-o` on Linux); the outline panel is **`outline panel: toggle
 focus`** (`cmd-shift-b` on macOS, `ctrl-shift-b` on Linux).
 
+`tdm-lsp` also answers `textDocument/signatureHelp` inside a function call: it
+shows the callee's signature and the active parameter, counting commas at the
+call's own nesting level, for local, imported and `extern` functions, and
+returns nothing outside a call or for a name that is not a function. Run the
+**`editor: show signature help`** action (`cmd-i` on macOS, `ctrl-i` on Linux);
+to show it automatically while inside parentheses, set `auto_signature_help`
+to `true` in `settings.json` (the default is `false`).
+
 ## Settings
 
 The extension honors Zed's `lsp.tdm-lsp` settings (`zed: open settings` opens
