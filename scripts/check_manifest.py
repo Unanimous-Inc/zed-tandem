@@ -372,6 +372,11 @@ def main() -> int:
             method in smoke,
             f"scripts/lsp_smoke.py does not exercise {method}",
         )
+    for method in ("textDocument/codeAction", "codeActionProvider"):
+        check(
+            f'"{method}"' in smoke,
+            f"scripts/lsp_smoke.py does not exercise {method}",
+        )
 
     for phrase, why in (
         (
