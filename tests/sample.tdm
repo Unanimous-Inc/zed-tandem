@@ -8,6 +8,10 @@ import def from "mod";
 
 export { a as b } from "mod";
 export * from "mod";
+export default fn (): void {}
+export default async fn (): void {}
+export default class {}
+export default abstract class {}
 
 type Pair<T> = [T, T];
 type Callback = fn(f64, string): void;
@@ -20,6 +24,13 @@ interface Shape<T> {
   area(): f64;
   name?: string;
   label: string;
+}
+
+interface Markers {
+  f(?x: f64): void;
+  g(...?rest: f64): void;
+  h(x: f64,): void;
+  k(f64, string): void;
 }
 
 enum Color {
@@ -51,6 +62,14 @@ class Derived extends ns.Base implements Shape<f64> {
   }
 }
 
+class AsyncNames {
+  async: f64;
+  async() {}
+  async async() {}
+  static async: f64;
+  async foo() {}
+}
+
 extern "m" fn cos(radians: f64): f64;
 extern "m" fn sinf(radians: f32): f32;
 extern load "libz.so.1" fn zlibVersion(): cstring;
@@ -58,6 +77,10 @@ extern "c" fn getpid();
 
 const kind = 1;
 const is = false;
+const asserted = !x as T;
+const chained = x as T as U;
+const member = x.y as T;
+const kindAs = kind x as T;
 
 fn add(a: f64, b: f64): f64 {
   return a + b;
@@ -124,6 +147,7 @@ fn main() {
   let kindOf = kind x;
   let inside = "a" in obj;
   let del = delete obj.a;
+  let delIndex = delete arr[0];
   let borrow = &mut x;
   let neg = -x;
   let not = !x;
@@ -174,6 +198,18 @@ fn main() {
     println(e);
   } finally {
     println("done");
+  }
+
+  try {
+    throw "no handler";
+  } catch {
+    println("caught");
+  }
+
+  try {
+    println("finally only");
+  } finally {
+    println("cleanup");
   }
 
   defer println("bye");

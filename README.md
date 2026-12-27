@@ -11,9 +11,9 @@ extension. The language is Tandem,
 [Unanimous-Inc/tandem](https://github.com/Unanimous-Inc/tandem).
 
 **Docs status:** documents the extension against Tandem 4.13.0,
-tandem-treesitter at `1d440d92` (the commit `extension.toml` pins) and
+tandem-treesitter at `6f6f509` (the commit `extension.toml` pins) and
 tandem.nvim at `1019a4e` (the commit `src/lib.rs` pins for provisioning),
-checked at `a980670`.
+checked at `3ab659e`.
 
 ## Install
 
@@ -157,10 +157,10 @@ examples and benchmarks. Open the tandem checkout in Zed and run the
 - `scripts/check_manifest.py` — the manifest, lockfile, language config,
   snippets registration, the workflow pins and the claims in this README.
 - `scripts/check_queries.py` — every query compiles against the grammar commit
-  `extension.toml` pins, `tests/sample.tdm` parses cleanly, and the 4.13 nodes
-  are captured by the text they land on. Needs the `tree-sitter` CLI
-  (`TREE_SITTER` overrides the path) and either network access to clone the
-  grammar or `TANDEM_TREESITTER_DIR` pointing at a checkout.
+  `extension.toml` pins, `tests/sample.tdm` parses cleanly, and the 4.13 and
+  6f6f509 nodes are captured by the text and the line they land on. Needs the
+  `tree-sitter` CLI (`TREE_SITTER` overrides the path) and either network access
+  to clone the grammar or `TANDEM_TREESITTER_DIR` pointing at a checkout.
 - `scripts/check_snippets.py` — the snippets file is valid JSON in Zed's snippet
   format and every snippet body parses with the pinned grammar.
 - `scripts/lsp_smoke.py` — `tdm-lsp` answers initialize, diagnostics and
@@ -187,10 +187,10 @@ the gates.
 | `Cargo.lock` | the pinned dependency tree for the wasm build |
 | `src/lib.rs` | finds `tdm-lsp` on `PATH` or `TANDEM_LSP`, downloads it from tandem.nvim at the pinned commit when neither finds one, and launches it with the worktree's shell environment |
 | `languages/tdm/config.toml` | name, `.tdm` suffix, `// ` and `/* */` comments, brackets, two-space indent |
-| `languages/tdm/highlights.scm` | highlighting, in Zed's capture set with fallbacks, including the 4.13 operator words, `extern`, `unsafe`, qualified types and C types |
+| `languages/tdm/highlights.scm` | highlighting, in Zed's capture set with fallbacks, including the 4.13 operator words, `extern`, `unsafe`, qualified types, C types, interface parameter markers and `?.` as punctuation |
 | `languages/tdm/brackets.scm` | bracket matching and rainbow brackets |
 | `languages/tdm/indents.scm` | syntax-aware indentation |
-| `languages/tdm/folds.scm` | fold ranges, including `extern` parameter lists |
+| `languages/tdm/folds.scm` | fold ranges, including `extern` and interface parameter lists |
 | `languages/tdm/outline.scm` | the outline panel and symbol search, including `extern` declarations |
 | `snippets/tandem.json` | the Tandem snippets Zed offers in completions |
 | `scripts/check.sh` | runs every gate below |
@@ -199,7 +199,7 @@ the gates.
 | `scripts/check_snippets.py` | validates the snippets file and parses every snippet body with the pinned grammar |
 | `scripts/grammar.py` | checks out and builds the pinned grammar for the query and snippet checks |
 | `scripts/lsp_smoke.py` | speaks LSP to `tdm-lsp` over stdio |
-| `tests/sample.tdm` | the sample the query checks run against |
+| `tests/sample.tdm` | the sample the query checks run against, covering the 4.13 and 6f6f509 syntax |
 | `.github/workflows/ci.yml` | runs `scripts/check.sh` on push and pull requests |
 
 There is no `injections.scm`: Tandem embeds no other language, and Zed requires
