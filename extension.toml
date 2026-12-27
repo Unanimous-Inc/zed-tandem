@@ -6,6 +6,10 @@ authors = ["Unanimous Inc"]
 description = "Tandem (.tdm): syntax highlighting, brackets, folds, indentation and outline, plus the canonical formatter."
 repository = "https://github.com/Unanimous-Inc/zed-tandem"
 
+# Snippets are matched to the language by the file's stem: the language is
+# named Tandem, so Zed reads snippets/tandem.json.
+snippets = ["./snippets/tandem.json"]
+
 # Pinned to a commit, not a branch, so the grammar cannot move under an
 # installed extension. Bump this line when tandem-treesitter changes.
 [grammars.tandem]
