@@ -13,7 +13,7 @@ extension. The language is Tandem,
 **Docs status:** documents the extension against Tandem 4.13.0,
 tandem-treesitter at `6f6f509` (the commit `extension.toml` pins) and
 tandem.nvim at `1019a4e` (the commit `src/lib.rs` pins for provisioning),
-checked at `32297d6`.
+checked at `6f069cd`.
 
 ## Install
 
@@ -75,12 +75,55 @@ Diagnostics refresh when a file is opened and when it is saved. If the server
 cannot be found, downloaded or run, `zed: open log` shows the reason and the
 install hint.
 
+## Settings
+
+The extension honors Zed's `lsp.tdm-lsp` settings (`zed: open settings` opens
+the file). Every field is optional; an empty entry leaves the resolution order,
+the environment and the handshake as described above:
+
+```json
+{
+  "lsp": {
+    "tdm-lsp": {
+      "binary": {
+        "path": "/home/YOU/.local/bin/tdm-lsp",
+        "arguments": [],
+        "env": {
+          "TANDEM_BIN": "/home/YOU/.local/bin/tandem"
+        }
+      },
+      "initialization_options": {},
+      "settings": {}
+    }
+  }
+}
+```
+
+- `binary.path` names the server to run and wins over `TANDEM_LSP`, `tdm-lsp`
+  on `PATH` and the downloaded copy. Give an absolute path; `~` is not
+  expanded.
+- `binary.arguments` are appended to the server command: after the binary's
+  own arguments, or after the script path when the extension runs the
+  downloaded copy with Node.
+- `binary.env` is merged over the worktree's shell environment, so it can set
+  `TANDEM_BIN` or anything else the server reads; a key set here replaces the
+  same key from the shell.
+- `initialization_options` are sent to the server in `initialize`.
+- `settings` are returned as the server's workspace configuration: Zed answers
+  `workspace/configuration` with them and sends them in
+  `workspace/didChangeConfiguration`.
+
+`tdm-lsp` reads its compiler path from `TANDEM_BIN`, so `binary.env.TANDEM_BIN`
+moves the compiler without touching the shell environment; `binary.arguments`
+are passed through for a server that takes them.
+
 ## Formatter
 
 `tdm-lsp` advertises `documentFormattingProvider`, so Zed's default
 `"formatter": "auto"` formats through the language server once the server is
-installed. To format on save, add this to `settings.json` (the
-`zed: open settings` action opens the file):
+installed. Format-on-save is Zed's per-language setting
+(`languages.Tandem.format_on_save`); the extension cannot set it for you, so
+add this to `settings.json` (the `zed: open settings` action opens the file):
 
 ```json
 {
@@ -91,6 +134,10 @@ installed. To format on save, add this to `settings.json` (the
   }
 }
 ```
+
+With that in place Zed formats the buffer before saving it, asking the
+language server for the edit. The server formats the buffer text Zed sends,
+not the copy on disk, so unsaved edits are formatted too.
 
 If you prefer the standalone `tdm-fmt` script instead of the language server's
 formatting, name it as an external formatter:
@@ -152,9 +199,11 @@ examples and benchmarks. Open the tandem checkout in Zed and run the
 
 `scripts/check.sh` runs the gates:
 
-- `cargo test --locked` — the server resolution, environment and provisioning
-  rules in `src/lib.rs`, including the download, checksum and cache rules
-  against a fake host, and the SHA-256 vectors in `src/sha256.rs`.
+- `cargo test --locked` — the server resolution, environment, settings and
+  provisioning rules in `src/lib.rs` and `src/settings.rs`, including the
+  download, checksum and cache rules against a fake host, the `lsp.tdm-lsp`
+  binary, arguments, environment, initialization options and settings rules,
+  and the SHA-256 vectors in `src/sha256.rs`.
 - `cargo build --locked --target wasm32-wasip2 --release` — the target Zed
   compiles extensions with.
 - `scripts/check_manifest.py` — the manifest, lockfile, language config,
@@ -168,8 +217,10 @@ examples and benchmarks. Open the tandem checkout in Zed and run the
 - `scripts/check_snippets.py` — the snippets file is valid JSON in Zed's snippet
   format and every snippet body parses with the pinned grammar.
 - `scripts/lsp_smoke.py` — `tdm-lsp` answers initialize, diagnostics and
-  formatting over stdio. Needs `tdm-lsp` and `tandem` on `PATH` (`TDM_LSP` and
-  `TANDEM_BIN` override them).
+  formatting over stdio, including the format-on-save sequence (didOpen,
+  didChange, didSave, formatting the buffer text) and the initialization
+  options and workspace configuration the extension forwards. Needs `tdm-lsp`
+  and `tandem` on `PATH` (`TDM_LSP` and `TANDEM_BIN` override them).
 
 `scripts/grammar.py` is the shared helper the query and snippet checks use to
 check out the pinned grammar and build its parser once per run.
@@ -189,7 +240,8 @@ the gates.
 | `extension.toml` | the manifest, the grammar pinned to a commit, the snippets file and the `tdm-lsp` language server |
 | `Cargo.toml` | the Rust crate that builds the language-server adapter |
 | `Cargo.lock` | the pinned dependency tree for the wasm build |
-| `src/lib.rs` | finds `tdm-lsp` on `PATH` or `TANDEM_LSP`, downloads it from tandem.nvim at the pinned commit when neither finds one, and launches it with the worktree's shell environment |
+| `src/lib.rs` | finds `tdm-lsp` through `lsp.tdm-lsp.binary.path`, `TANDEM_LSP` or `PATH`, downloads it from tandem.nvim at the pinned commit when none finds one, launches it with the worktree's shell environment plus `lsp.tdm-lsp.binary.env`, and forwards `lsp.tdm-lsp.initialization_options` and `settings` |
+| `src/settings.rs` | reads Zed's `lsp.tdm-lsp` settings: the binary override, extra arguments and environment, and the JSON forwarded to the server |
 | `src/sha256.rs` | the SHA-256 the downloaded server is checked against, tested against the standard vectors |
 | `languages/tdm/config.toml` | name, `.tdm` suffix, `// ` and `/* */` comments, brackets, two-space indent |
 | `languages/tdm/highlights.scm` | highlighting, in Zed's capture set with fallbacks, including the 4.13 operator words, `extern`, `unsafe`, qualified types, C types, interface parameter markers and `?.` as punctuation |
@@ -203,7 +255,7 @@ the gates.
 | `scripts/check_queries.py` | compiles every query against the pinned grammar and checks the captures on the sample |
 | `scripts/check_snippets.py` | validates the snippets file and parses every snippet body with the pinned grammar |
 | `scripts/grammar.py` | checks out and builds the pinned grammar for the query and snippet checks |
-| `scripts/lsp_smoke.py` | speaks LSP to `tdm-lsp` over stdio |
+| `scripts/lsp_smoke.py` | speaks LSP to `tdm-lsp` over stdio, including the format-on-save sequence |
 | `tests/sample.tdm` | the sample the query checks run against, covering the 4.13 and 6f6f509 syntax |
 | `.github/workflows/ci.yml` | runs `scripts/check.sh` on push and pull requests |
 | `CHANGELOG.md` | what changed in each extension version |
