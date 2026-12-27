@@ -6,7 +6,8 @@ names the grammar commit extension.toml pins and the tandem.nvim commit
 src/lib.rs pins for provisioning, the file table lists every file the extension
 ships, the CI workflow runs scripts/check.sh on push and pull_request with the
 same pins, the CHANGELOG's newest entry names the manifest version, the
-lsp.tdm-lsp settings contract is implemented and documented, the smoke test
+lsp.tdm-lsp settings contract is implemented and documented, including the
+binary.path bypass and the binary.arguments replacement rules, the smoke test
 walks the format-on-save sequence, and the stale grammar-only wording is gone.
 """
 
@@ -27,6 +28,8 @@ STALE_PHRASES = (
     "grammar-only extension",
     "needs no Rust",
     "the next commit",
+    "are appended to the server command",
+    "after the script path when the extension runs the downloaded copy",
 )
 
 
@@ -201,6 +204,26 @@ def main() -> int:
         "format-on-save",
     ):
         check(phrase in readme, f"README does not mention {phrase}")
+
+    for phrase, why in (
+        (
+            "Zed starts that binary directly",
+            "README must say Zed starts binary.path directly, bypassing the extension's command",
+        ),
+        (
+            "`TANDEM_BIN` is not added for you",
+            "README must say TANDEM_BIN is not added when binary.path is set",
+        ),
+        (
+            "replace the server command's arguments",
+            "README must say binary.arguments replace the command's arguments",
+        ),
+        (
+            "refuses a non-empty",
+            "README must say the extension refuses binary.arguments with the downloaded server",
+        ),
+    ):
+        check(phrase in readme, why)
 
     smoke = (ROOT / "scripts/lsp_smoke.py").read_text()
     for method in (
