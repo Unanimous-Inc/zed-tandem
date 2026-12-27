@@ -115,9 +115,9 @@ the environment and the handshake as described above:
   would drop the script path, so the extension refuses a non-empty
   `binary.arguments` with an error naming the conflict; install `tdm-lsp` on
   `PATH` or set `binary.path` if you need to pass arguments.
-- `binary.env` is merged over the worktree's shell environment, so it can set
-  `TANDEM_BIN` or anything else the server reads; a key set here replaces the
-  same key from the shell.
+- `binary.env` is merged over the worktree's shell environment by Zed, so it
+  can set `TANDEM_BIN` or anything else the server reads; a key set here
+  replaces the same key from the shell.
 - `initialization_options` are sent to the server in `initialize`.
 - `settings` are returned as the server's workspace configuration: Zed answers
   `workspace/configuration` with them and sends them in
