@@ -252,6 +252,33 @@ def main() -> int:
         "src/settings.rs must not merge binary.env; Zed merges it over the extension's environment",
     )
 
+    capabilities = extension.get("capabilities", [])
+    check(
+        any(
+            capability.get("kind") == "process:exec"
+            and capability.get("command") == "*"
+            and capability.get("args") == ["--version"]
+            for capability in capabilities
+        ),
+        "extension.toml must declare the process:exec capability for --version",
+    )
+    for function in ("fn parse_compiler_version", "fn check_compiler_version"):
+        check(
+            function in source,
+            f"src/lib.rs must define {function} for the compiler version check",
+        )
+    for phrase, why in (
+        (
+            "refuses a compiler that reports a different release",
+            "README must say the extension refuses a compiler from another release",
+        ),
+        (
+            "process:exec",
+            "README must mention the process:exec capability for the version check",
+        ),
+    ):
+        check(phrase in readme, why)
+
     smoke = (ROOT / "scripts/lsp_smoke.py").read_text()
     for method in (
         "initializationOptions",
