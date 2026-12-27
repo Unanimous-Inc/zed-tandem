@@ -17,7 +17,10 @@ checked at `a1e180e`.
 
 ## Install
 
-Zed has no command that installs a dev extension, so this is the click path:
+The extension is not in the Zed extension registry yet; [Publishing](#publishing)
+lists what the submission needs. Until it is published, install it as a dev
+extension. Zed has no command that installs a dev extension, so this is the
+click path:
 
 1. Clone this repository anywhere:
 
@@ -36,6 +39,11 @@ one requirement on the machine.
 
 To check it took: open a `.tdm` file and look for colours and an entry in the
 outline panel. `zed: open log` shows the extension's build output if it did not.
+
+Once the extension is in the registry, install it from the same
+**`zed: extensions`** page: search for **Tandem** and click **Install**. Zed
+downloads the packaged extension, so neither `cargo` nor `rustup` is needed on
+the machine.
 
 ## Language server
 
