@@ -214,7 +214,8 @@ examples and benchmarks. Open the tandem checkout in Zed and run the
   provisioning rules in `src/lib.rs` and `src/settings.rs`, including the
   download, checksum and cache rules against a fake host, the `lsp.tdm-lsp`
   binary, arguments, environment, initialization options and settings rules,
-  and the SHA-256 vectors in `src/sha256.rs`.
+  the refusal of `binary.arguments` with the downloaded server, and the
+  SHA-256 vectors in `src/sha256.rs`.
 - `cargo build --locked --target wasm32-wasip2 --release` — the target Zed
   compiles extensions with.
 - `scripts/check_manifest.py` — the manifest, lockfile, language config,
@@ -251,8 +252,8 @@ the gates.
 | `extension.toml` | the manifest, the grammar pinned to a commit, the snippets file and the `tdm-lsp` language server |
 | `Cargo.toml` | the Rust crate that builds the language-server adapter |
 | `Cargo.lock` | the pinned dependency tree for the wasm build |
-| `src/lib.rs` | finds `tdm-lsp` through `lsp.tdm-lsp.binary.path`, `TANDEM_LSP` or `PATH`, downloads it from tandem.nvim at the pinned commit when none finds one, launches it with the worktree's shell environment plus `lsp.tdm-lsp.binary.env`, and forwards `lsp.tdm-lsp.initialization_options` and `settings` |
-| `src/settings.rs` | reads Zed's `lsp.tdm-lsp` settings: the binary override, extra arguments and environment, and the JSON forwarded to the server |
+| `src/lib.rs` | finds `tdm-lsp` through `lsp.tdm-lsp.binary.path`, `TANDEM_LSP` or `PATH`, downloads it from tandem.nvim at the pinned commit when none finds one, launches it with the worktree's shell environment and `TANDEM_BIN`, refuses `binary.arguments` with the downloaded copy, and forwards `lsp.tdm-lsp.initialization_options` and `settings` |
+| `src/settings.rs` | reads Zed's `lsp.tdm-lsp` settings: the binary override, the arguments that conflict with the downloaded server, and the JSON forwarded to the server |
 | `src/sha256.rs` | the SHA-256 the downloaded server is checked against, tested against the standard vectors |
 | `languages/tdm/config.toml` | name, `.tdm` suffix, `// ` and `/* */` comments, brackets, two-space indent |
 | `languages/tdm/highlights.scm` | highlighting, in Zed's capture set with fallbacks, including the 4.13 operator words, `extern`, `unsafe`, qualified types, C types, interface parameter markers and `?.` as punctuation |
