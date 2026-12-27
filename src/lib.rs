@@ -4,6 +4,7 @@ const BINARY_NAME: &str = "tdm-lsp";
 const ENV_OVERRIDE: &str = "TANDEM_LSP";
 const COMPILER_NAME: &str = "tandem";
 const COMPILER_ENV: &str = "TANDEM_BIN";
+const NODE_NAME: &str = "node";
 
 /// The commit of Unanimous-Inc/tandem.nvim whose `bin/tdm-lsp.mjs` the
 /// extension downloads when no `tdm-lsp` is on PATH. Pinned to a commit so the
@@ -94,11 +95,36 @@ fn env_value<'a>(env: &'a [(String, String)], name: &str) -> Option<&'a str> {
         .filter(|value| !value.is_empty())
 }
 
-fn missing_server_message() -> String {
+/// Picks the Node runtime for the provisioned script: Zed's own Node when the
+/// host has one, otherwise `node` from the worktree's PATH. Zed's Node is
+/// preferred because a GUI-launched Zed often has a PATH without nvm or
+/// Homebrew's bin directory.
+fn node_for_script(
+    zed_node: Option<String>,
+    which: impl Fn(&str) -> Option<String>,
+) -> Option<String> {
+    zed_node
+        .filter(|path| !path.trim().is_empty())
+        .or_else(|| which(NODE_NAME))
+}
+
+fn install_hint() -> String {
     format!(
-        "{BINARY_NAME} is not on PATH: install it from Unanimous-Inc/tandem.nvim \
+        "install {BINARY_NAME} from Unanimous-Inc/tandem.nvim \
          (scripts/install.fish links it into ~/.local/bin), put it on PATH, or set \
          {ENV_OVERRIDE} to its path"
+    )
+}
+
+fn missing_server_message() -> String {
+    format!("{BINARY_NAME} is not on PATH: {}", install_hint())
+}
+
+fn no_node_message() -> String {
+    format!(
+        "{BINARY_NAME} is not on PATH and the downloaded server needs Node, which was not found: \
+         install Node, or {}",
+        install_hint()
     )
 }
 
@@ -220,6 +246,45 @@ mod tests {
         let file = server_file(TANDEM_NVIM_REV);
         assert_eq!(file, format!("tdm-lsp-{}.mjs", &TANDEM_NVIM_REV[..7]));
         assert!(file.ends_with(".mjs"), "{file}");
+    }
+
+    #[test]
+    fn node_for_script_prefers_zeds_node() {
+        let node = node_for_script(Some("/opt/zed/node".to_string()), |_| {
+            Some("/usr/bin/node".to_string())
+        });
+        assert_eq!(node.as_deref(), Some("/opt/zed/node"));
+    }
+
+    #[test]
+    fn node_for_script_falls_back_to_node_on_path() {
+        let node = node_for_script(None, |name| {
+            assert_eq!(name, "node");
+            Some("/usr/bin/node".to_string())
+        });
+        assert_eq!(node.as_deref(), Some("/usr/bin/node"));
+    }
+
+    #[test]
+    fn node_for_script_ignores_a_blank_zed_node() {
+        let node = node_for_script(Some("   ".to_string()), |_| {
+            Some("/usr/bin/node".to_string())
+        });
+        assert_eq!(node.as_deref(), Some("/usr/bin/node"));
+    }
+
+    #[test]
+    fn node_for_script_reports_a_missing_runtime() {
+        assert_eq!(node_for_script(None, |_| None), None);
+    }
+
+    #[test]
+    fn no_node_message_names_node_and_the_install_hint() {
+        let message = no_node_message();
+        assert!(message.contains("Node"), "{message}");
+        assert!(message.contains("tdm-lsp"), "{message}");
+        assert!(message.contains("tandem.nvim"), "{message}");
+        assert!(message.contains("TANDEM_LSP"), "{message}");
     }
 }
 
