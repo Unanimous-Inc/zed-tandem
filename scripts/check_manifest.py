@@ -122,6 +122,29 @@ def main() -> int:
         any(is_mit_license(path.read_text()) for path in license_files),
         "the LICENSE file must match Zed's accepted MIT text",
     )
+
+    gitignore_path = ROOT / ".gitignore"
+    gitignore = gitignore_path.read_text().splitlines() if gitignore_path.is_file() else []
+    for pattern in ("target/", "grammars/", "*.wasm"):
+        check(
+            pattern in gitignore,
+            f".gitignore must ignore {pattern} so build output is not committed",
+        )
+    tracked = subprocess.run(
+        ["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=False
+    )
+    if tracked.returncode == 0:
+        bundled = [
+            path
+            for path in tracked.stdout.splitlines()
+            if pathlib.PurePosixPath(path).suffix in (".mjs", ".js", ".wasm", ".node")
+        ]
+        check(
+            len(bundled) == 0,
+            f"the extension must not bundle a server or build output: {bundled}",
+        )
+    else:
+        print("check_manifest: git ls-files failed, skipped the bundled-file check")
     check(
         cargo["dependencies"].get("zed_extension_api") == "0.7.0",
         "Cargo.toml must depend on zed_extension_api 0.7.0",
