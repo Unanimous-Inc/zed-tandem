@@ -266,6 +266,11 @@ HIGHLIGHT_SOURCE = (
     'const value = add(1, 2);\n'
     'println(value);\n'
 )
+HIGHLIGHT_PARAMETER_SOURCE = (
+    'fn add(a: number, b: number): number {\n'
+    '  return a + b;\n'
+    '}\n'
+)
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -603,6 +608,7 @@ def main() -> int:
         rename_invalid_file = root / "rename_invalid.tdm"
         rename_unknown_name_file = root / "rename_unknown_name.tdm"
         highlight_file = root / "highlight.tdm"
+        highlight_parameter_file = root / "highlight_parameter.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -645,6 +651,7 @@ def main() -> int:
         rename_invalid_file.write_text(RENAME_INVALID_SOURCE)
         rename_unknown_name_file.write_text(RENAME_UNKNOWN_NAME_SOURCE)
         highlight_file.write_text(HIGHLIGHT_SOURCE)
+        highlight_parameter_file.write_text(HIGHLIGHT_PARAMETER_SOURCE)
 
         client = Client(lsp)
         try:
@@ -1779,6 +1786,37 @@ def main() -> int:
                 errors.append(
                     "document highlights on the local binding did not mark the "
                     f"declaration as a write and the use as a read: {local_highlights}"
+                )
+
+            highlight_parameter_uri = highlight_parameter_file.as_uri()
+            open_document(
+                client, highlight_parameter_uri, HIGHLIGHT_PARAMETER_SOURCE
+            )
+            parameter_highlights = document_highlights(
+                client, 62, highlight_parameter_uri, 1, 9
+            ).get("result")
+            if [
+                (
+                    item.get("range", {}).get("start"),
+                    item.get("range", {}).get("end"),
+                    item.get("kind"),
+                )
+                for item in (parameter_highlights or [])
+            ] != [
+                (
+                    {"line": 0, "character": 7},
+                    {"line": 0, "character": 8},
+                    3,
+                ),
+                (
+                    {"line": 1, "character": 9},
+                    {"line": 1, "character": 10},
+                    2,
+                ),
+            ]:
+                errors.append(
+                    "document highlights on the parameter did not mark the "
+                    f"declaration as a write and the use as a read: {parameter_highlights}"
                 )
         except TimeoutError as error:
             errors.append(str(error))
