@@ -336,6 +336,7 @@ LINK_SEVERAL_SOURCE = (
     'import * as geo from "./lib/link_geometry.tdm";\n'
 )
 LINK_MISSING_SOURCE = 'import { x } from "./missing.tdm";\n'
+LINK_SHARED_SOURCE = 'import { area, perimeter } from "./lib/link_geometry.tdm";\n'
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -730,6 +731,7 @@ def main() -> int:
         link_version = root / "lib" / "link_version.tdm"
         link_several_file = root / "link_several.tdm"
         link_missing_file = root / "link_missing.tdm"
+        link_shared_file = root / "link_shared.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -795,6 +797,7 @@ def main() -> int:
         link_version.write_text(LINK_DEFAULT_SOURCE)
         link_several_file.write_text(LINK_SEVERAL_SOURCE)
         link_missing_file.write_text(LINK_MISSING_SOURCE)
+        link_shared_file.write_text(LINK_SHARED_SOURCE)
 
         client = Client(lsp)
         try:
@@ -2410,6 +2413,20 @@ def main() -> int:
                         "document links on a missing import did not keep the range "
                         f"and tooltip without a target: {link}"
                     )
+
+            link_shared_uri = link_shared_file.as_uri()
+            open_document(client, link_shared_uri, LINK_SHARED_SOURCE)
+            shared_links = document_links(client, 81, link_shared_uri).get("result")
+            if not isinstance(shared_links, list) or len(shared_links) != 1:
+                errors.append(
+                    "document links did not share one link for several names "
+                    f"imported from one statement: {shared_links}"
+                )
+            elif shared_links[0].get("target") != link_geometry.as_uri():
+                errors.append(
+                    "the shared document link did not target the imported file: "
+                    f"{shared_links[0]}"
+                )
         except TimeoutError as error:
             errors.append(str(error))
         finally:
