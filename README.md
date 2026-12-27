@@ -170,6 +170,16 @@ default:
 }
 ```
 
+`tdm-lsp` also answers `textDocument/prepareRename` and
+`textDocument/rename`. With the cursor on a name, run the **`editor: rename`**
+action (`f2` on both macOS and Linux), type the new name and press `enter` to
+confirm. Prepare returns the identifier's range and placeholder, or nothing
+for a name it cannot resolve. Rename validates the new name as an identifier
+and returns a workspace edit: a local binding or a parameter changes in the
+current file; a named import without an alias changes the imported declaration
+and its uses in both files; an alias or a default import changes only the
+current file. A new name that is not a valid identifier returns nothing.
+
 ## Settings
 
 The extension honors Zed's `lsp.tdm-lsp` settings (`zed: open settings` opens
