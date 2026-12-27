@@ -14,7 +14,6 @@ pub const SERVER_NAME: &str = "tdm-lsp";
 pub struct ServerSettings {
     binary_path: Option<String>,
     arguments: Vec<String>,
-    env: Vec<(String, String)>,
     pub initialization_options: Option<zed::serde_json::Value>,
     pub settings: Option<zed::serde_json::Value>,
 }
@@ -39,15 +38,9 @@ impl ServerSettings {
         let arguments = binary
             .and_then(|binary| binary.arguments.clone())
             .unwrap_or_default();
-        let mut env: Vec<(String, String)> = binary
-            .and_then(|binary| binary.env.clone())
-            .map(|env| env.into_iter().collect())
-            .unwrap_or_default();
-        env.sort_by(|left, right| left.0.cmp(&right.0));
         ServerSettings {
             binary_path,
             arguments,
-            env,
             initialization_options: lsp.initialization_options.clone(),
             settings: lsp.settings.clone(),
         }
@@ -87,23 +80,9 @@ impl ServerSettings {
         zed::Command {
             command,
             args: base_args,
-            env: merge_env(env, &self.env),
+            env,
         }
     }
-}
-
-/// Merges `binary.env` over the shell environment: an override replaces the
-/// entry with the same key, and every other variable is kept.
-pub fn merge_env(
-    base: Vec<(String, String)>,
-    overrides: &[(String, String)],
-) -> Vec<(String, String)> {
-    let mut merged = base;
-    for (key, value) in overrides {
-        merged.retain(|(existing, _)| existing != key);
-        merged.push((key.clone(), value.clone()));
-    }
-    merged
 }
 
 #[cfg(test)]
@@ -186,47 +165,12 @@ mod tests {
     }
 
     #[test]
-    fn binary_env_is_read_as_sorted_pairs() {
-        let settings = ServerSettings::from_json(
-            r#"{"binary": {"env": {"TANDEM_BIN": "/opt/tandem", "PATH": "/usr/bin"}}}"#,
-        );
-        assert_eq!(
-            settings.env,
-            env(&[("PATH", "/usr/bin"), ("TANDEM_BIN", "/opt/tandem")])
-        );
-    }
-
-    #[test]
-    fn command_merges_binary_env_over_the_shell_environment() {
+    fn command_leaves_binary_env_to_zed() {
         let settings =
             ServerSettings::from_json(r#"{"binary": {"env": {"TANDEM_BIN": "/opt/tandem"}}}"#);
-        let command = settings.command(
-            "/usr/bin/tdm-lsp".to_string(),
-            Vec::new(),
-            env(&[("PATH", "/usr/bin"), ("TANDEM_BIN", "/usr/local/bin/tandem")]),
-        );
-        assert_eq!(
-            command.env,
-            env(&[("PATH", "/usr/bin"), ("TANDEM_BIN", "/opt/tandem")])
-        );
-    }
-
-    #[test]
-    fn merge_env_replaces_the_existing_key_once() {
-        let merged = merge_env(
-            env(&[("PATH", "/usr/bin"), ("TANDEM_BIN", "/old")]),
-            &env(&[("TANDEM_BIN", "/new")]),
-        );
-        assert_eq!(
-            merged,
-            env(&[("PATH", "/usr/bin"), ("TANDEM_BIN", "/new")])
-        );
-    }
-
-    #[test]
-    fn merge_env_keeps_the_base_when_there_are_no_overrides() {
-        let base = env(&[("PATH", "/usr/bin")]);
-        assert_eq!(merge_env(base.clone(), &[]), base);
+        let shell = env(&[("PATH", "/usr/bin"), ("TANDEM_BIN", "/usr/local/bin/tandem")]);
+        let command = settings.command("/usr/bin/tdm-lsp".to_string(), Vec::new(), shell.clone());
+        assert_eq!(command.env, shell);
     }
 
     #[test]
@@ -269,7 +213,6 @@ mod tests {
         let settings = ServerSettings::from_lsp_settings(&lsp);
         assert_eq!(settings.binary_path(), Some("/opt/tdm/tdm-lsp"));
         assert_eq!(settings.arguments, vec!["--stdio"]);
-        assert_eq!(settings.env, env(&[("TANDEM_BIN", "/opt/tandem")]));
         assert_eq!(
             settings.initialization_options,
             Some(zed::serde_json::json!({"format_on_save": true}))
@@ -302,10 +245,9 @@ mod tests {
     }
 
     #[test]
-    fn empty_arguments_and_env_are_empty() {
+    fn empty_arguments_are_empty() {
         let settings = ServerSettings::from_json(r#"{"binary": {"arguments": [], "env": {}}}"#);
         assert!(settings.arguments.is_empty());
-        assert!(settings.env.is_empty());
     }
 
     #[test]
@@ -317,19 +259,4 @@ mod tests {
         assert!(command.args.is_empty());
     }
 
-    #[test]
-    fn merge_env_applies_every_override() {
-        let merged = merge_env(
-            env(&[("PATH", "/usr/bin"), ("HOME", "/home/arti")]),
-            &env(&[("TANDEM_BIN", "/opt/tandem"), ("HOME", "/tmp/home")]),
-        );
-        assert_eq!(
-            merged,
-            env(&[
-                ("PATH", "/usr/bin"),
-                ("TANDEM_BIN", "/opt/tandem"),
-                ("HOME", "/tmp/home"),
-            ])
-        );
-    }
 }
