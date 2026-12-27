@@ -1,0 +1,91 @@
+{
+  "Function": {
+    "prefix": "fn",
+    "body": [
+      "fn ${1:name}(${2:arg}: ${3:f64}): ${4:void} {",
+      "  $0",
+      "}"
+    ],
+    "description": "A named function"
+  },
+  "Async function": {
+    "prefix": "afn",
+    "body": [
+      "async fn ${1:name}(${2:arg}: ${3:string}): Promise<${4:void}> {",
+      "  $0",
+      "}"
+    ],
+    "description": "An async function returning a Promise"
+  },
+  "Coroutine function": {
+    "prefix": "fnc",
+    "body": [
+      "fn* ${1:name}(${2:limit}: ${3:f64}) {",
+      "  $0",
+      "}"
+    ],
+    "description": "A coroutine function (fn*)"
+  },
+  "Main function": {
+    "prefix": "main",
+    "body": [
+      "fn main(): void {",
+      "  $0",
+      "}"
+    ],
+    "description": "The program entry point"
+  },
+  "Class": {
+    "prefix": "class",
+    "body": [
+      "class ${1:Name} {",
+      "  ${2:field}: ${3:f64} = ${4:0};",
+      "",
+      "  ${5:method}(self: ${1:Name}): ${6:void} {",
+      "    $0",
+      "  }",
+      "}"
+    ],
+    "description": "A class with a field and a method"
+  },
+  "Interface": {
+    "prefix": "interface",
+    "body": [
+      "interface ${1:Name} {",
+      "  ${2:member}: ${3:string};",
+      "}"
+    ],
+    "description": "An interface declaration"
+  },
+  "Enum": {
+    "prefix": "enum",
+    "body": [
+      "enum ${1:Name} {",
+      "  ${2:First},",
+      "  ${3:Second},",
+      "}"
+    ],
+    "description": "An enum declaration"
+  },
+  "Type alias": {
+    "prefix": "type",
+    "body": [
+      "type ${1:Name} = ${2:string};"
+    ],
+    "description": "A type alias"
+  },
+  "Const binding": {
+    "prefix": "const",
+    "body": [
+      "const ${1:name}: ${2:f64} = ${3:0};"
+    ],
+    "description": "A const binding"
+  },
+  "Let binding": {
+    "prefix": "let",
+    "body": [
+      "let ${1:name}: ${2:f64} = ${3:0};"
+    ],
+    "description": "A let binding"
+  }
+}
