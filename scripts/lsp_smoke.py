@@ -187,6 +187,11 @@ INLAY_SOURCE = (
     'fn add(a: number, b: number): number { return a + b; }\n'
     'const value = add(1, 2);\n'
 )
+INLAY_SAME_NAME_SOURCE = (
+    'fn add(a: number, b: number): number { return a + b; }\n'
+    'const a = 1;\n'
+    'const value = add(a, 2);\n'
+)
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -451,6 +456,7 @@ def main() -> int:
         unknown_callee_file = root / "unknown_callee.tdm"
         non_function_file = root / "non_function.tdm"
         inlay_file = root / "inlay.tdm"
+        inlay_same_name_file = root / "inlay_same_name.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -474,6 +480,7 @@ def main() -> int:
         unknown_callee_file.write_text(UNKNOWN_CALLEE_SIGNATURE_SOURCE)
         non_function_file.write_text(NON_FUNCTION_SIGNATURE_SOURCE)
         inlay_file.write_text(INLAY_SOURCE)
+        inlay_same_name_file.write_text(INLAY_SAME_NAME_SOURCE)
 
         client = Client(lsp)
         try:
@@ -1219,6 +1226,23 @@ def main() -> int:
                 errors.append(
                     "inlay hints on the local call did not show the parameter names: "
                     f"{local_hints}"
+                )
+
+            same_name_uri = inlay_same_name_file.as_uri()
+            open_document(client, same_name_uri, INLAY_SAME_NAME_SOURCE)
+            same_name_hints = inlay_hints(
+                client, 44, same_name_uri, FULL_RANGE
+            ).get("result")
+            if (
+                not same_name_hints
+                or len(same_name_hints) != 1
+                or same_name_hints[0].get("position")
+                != {"line": 2, "character": 21}
+                or same_name_hints[0].get("label") != "b:"
+            ):
+                errors.append(
+                    "inlay hints did not skip the argument that is already the "
+                    f"parameter name: {same_name_hints}"
                 )
         except TimeoutError as error:
             errors.append(str(error))
