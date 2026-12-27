@@ -153,11 +153,13 @@ examples and benchmarks. Open the tandem checkout in Zed and run the
 `scripts/check.sh` runs the gates:
 
 - `cargo test --locked` — the server resolution, environment and provisioning
-  rules in `src/lib.rs`.
+  rules in `src/lib.rs`, including the download, checksum and cache rules
+  against a fake host, and the SHA-256 vectors in `src/sha256.rs`.
 - `cargo build --locked --target wasm32-wasip2 --release` — the target Zed
   compiles extensions with.
 - `scripts/check_manifest.py` — the manifest, lockfile, language config,
-  snippets registration, the workflow pins and the claims in this README.
+  snippets registration, the workflow pins, the pinned server digest, the
+  CHANGELOG version and the claims in this README.
 - `scripts/check_queries.py` — every query compiles against the grammar commit
   `extension.toml` pins, `tests/sample.tdm` parses cleanly, and the 4.13 and
   6f6f509 nodes are captured by the text and the line they land on. Needs the
