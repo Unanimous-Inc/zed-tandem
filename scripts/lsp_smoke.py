@@ -7,9 +7,9 @@ speaks the same LSP handshake Zed does and checks the answers the extension
 depends on:
 
 - initialize advertises formatting, the quickfix code actions, hover,
-  definition, references, document symbols, signature help, inlay hints and
-  rename, with the `initializationOptions` the extension forwards from
-  `lsp.tdm-lsp.initialization_options`;
+  definition, references, document symbols, signature help, inlay hints, rename
+  and document highlights, with the `initializationOptions` the extension
+  forwards from `lsp.tdm-lsp.initialization_options`;
 - `workspace/didChangeConfiguration`, which Zed sends with the workspace
   configuration the extension returns from `lsp.tdm-lsp.settings`, does not
   disturb the server;
@@ -46,7 +46,12 @@ depends on:
   nothing for an unknown name, and textDocument/rename returns a workspace edit
   for a local binding, a function parameter, a named import in both files, an
   alias or default import only in the current file, and nothing for an invalid
-  new name or an unknown name.
+  new name or an unknown name;
+- textDocument/documentHighlight marks the declaration of the name under the
+  cursor as a write and each use as a read — a local binding, a function
+  parameter, a function and its call, a named import and an alias — in the
+  current file only, and returns nothing for an unknown name or a namespace
+  import.
 
 tdm-lsp is read from $TDM_LSP or PATH, and tandem from $TANDEM_BIN or PATH.
 """
@@ -683,6 +688,10 @@ def main() -> int:
                 errors.append(
                     "renameProvider does not offer prepareRename: "
                     f"{rename_provider}"
+                )
+            if not capabilities.get("documentHighlightProvider"):
+                errors.append(
+                    "initialize did not advertise documentHighlightProvider"
                 )
             client.send({"method": "initialized", "params": {}})
             client.send(
