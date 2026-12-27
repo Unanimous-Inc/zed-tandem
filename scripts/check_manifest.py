@@ -513,6 +513,7 @@ def main() -> int:
         "textDocument/prepareRename",
         "textDocument/rename",
         "textDocument/documentHighlight",
+        "textDocument/completion",
         "hoverProvider",
         "definitionProvider",
         "referencesProvider",
@@ -521,6 +522,7 @@ def main() -> int:
         "inlayHintProvider",
         "renameProvider",
         "documentHighlightProvider",
+        "completionProvider",
     ):
         check(
             f'"{method}"' in smoke,
