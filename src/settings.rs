@@ -15,6 +15,8 @@ pub struct ServerSettings {
     binary_path: Option<String>,
     arguments: Vec<String>,
     env: Vec<(String, String)>,
+    pub initialization_options: Option<zed::serde_json::Value>,
+    pub settings: Option<zed::serde_json::Value>,
 }
 
 impl ServerSettings {
@@ -46,6 +48,8 @@ impl ServerSettings {
             binary_path,
             arguments,
             env,
+            initialization_options: lsp.initialization_options.clone(),
+            settings: lsp.settings.clone(),
         }
     }
 
@@ -213,6 +217,57 @@ mod tests {
     fn merge_env_keeps_the_base_when_there_are_no_overrides() {
         let base = env(&[("PATH", "/usr/bin")]);
         assert_eq!(merge_env(base.clone(), &[]), base);
+    }
+
+    #[test]
+    fn initialization_options_and_settings_are_kept_as_json() {
+        let settings = ServerSettings::from_json(
+            r#"{"initialization_options": {"format_on_save": true}, "settings": {"tandem": {"lint": false}}}"#,
+        );
+        assert_eq!(
+            settings.initialization_options,
+            Some(zed::serde_json::json!({"format_on_save": true}))
+        );
+        assert_eq!(
+            settings.settings,
+            Some(zed::serde_json::json!({"tandem": {"lint": false}}))
+        );
+    }
+
+    #[test]
+    fn empty_settings_leave_the_handshake_json_unset() {
+        let settings = ServerSettings::from_json("{}");
+        assert_eq!(settings, ServerSettings::default());
+        assert_eq!(settings.initialization_options, None);
+        assert_eq!(settings.settings, None);
+    }
+
+    #[test]
+    fn from_lsp_settings_reads_the_typed_fields() {
+        let lsp = LspSettings {
+            binary: Some(zed::settings::CommandSettings {
+                path: Some("/opt/tdm/tdm-lsp".to_string()),
+                arguments: Some(vec!["--stdio".to_string()]),
+                env: Some(std::collections::HashMap::from([(
+                    "TANDEM_BIN".to_string(),
+                    "/opt/tandem".to_string(),
+                )])),
+            }),
+            initialization_options: Some(zed::serde_json::json!({"format_on_save": true})),
+            settings: Some(zed::serde_json::json!({"tandem": {"lint": false}})),
+        };
+        let settings = ServerSettings::from_lsp_settings(&lsp);
+        assert_eq!(settings.binary_path(), Some("/opt/tdm/tdm-lsp"));
+        assert_eq!(settings.arguments, vec!["--stdio"]);
+        assert_eq!(settings.env, env(&[("TANDEM_BIN", "/opt/tandem")]));
+        assert_eq!(
+            settings.initialization_options,
+            Some(zed::serde_json::json!({"format_on_save": true}))
+        );
+        assert_eq!(
+            settings.settings,
+            Some(zed::serde_json::json!({"tandem": {"lint": false}}))
+        );
     }
 
     #[test]

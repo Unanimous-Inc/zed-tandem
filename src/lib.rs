@@ -65,6 +65,27 @@ impl zed::Extension for TandemExtension {
             .ok_or_else(no_node_message)?;
         Ok(settings.command(node, vec![script], env))
     }
+
+    /// `lsp.tdm-lsp.initialization_options`, passed to the server in
+    /// `initialize`.
+    fn language_server_initialization_options(
+        &mut self,
+        _language_server_id: &LanguageServerId,
+        worktree: &Worktree,
+    ) -> Result<Option<zed::serde_json::Value>> {
+        Ok(ServerSettings::for_worktree(worktree).initialization_options)
+    }
+
+    /// `lsp.tdm-lsp.settings`, returned as the server's workspace
+    /// configuration: Zed answers `workspace/configuration` with it and sends
+    /// it in `workspace/didChangeConfiguration`.
+    fn language_server_workspace_configuration(
+        &mut self,
+        _language_server_id: &LanguageServerId,
+        worktree: &Worktree,
+    ) -> Result<Option<zed::serde_json::Value>> {
+        Ok(ServerSettings::for_worktree(worktree).settings)
+    }
 }
 
 /// Picks the server command: `lsp.tdm-lsp.binary.path` when it names one,
