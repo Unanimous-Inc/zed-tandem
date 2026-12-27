@@ -16,7 +16,7 @@ import sys
 import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-QUERY_FILES = ("highlights", "brackets", "indents", "folds", "outline", "injections")
+QUERY_FILES = ("highlights", "brackets", "indents", "folds", "outline")
 STALE_PHRASES = (
     "not wired here yet",
     "grammar-only extension",
@@ -98,6 +98,10 @@ def main() -> int:
         check(path.is_file(), f"missing query file {path.relative_to(ROOT)}")
         if path.is_file():
             check(path.read_text().strip() != "", f"{path.relative_to(ROOT)} is empty")
+    check(
+        not (ROOT / "languages/tdm/injections.scm").exists(),
+        "injections.scm must not exist: Zed requires a content capture in it and Tandem embeds no other language",
+    )
 
     check(rev[:7] in readme, f"README does not name the pinned grammar commit {rev[:7]}")
     for phrase in STALE_PHRASES:

@@ -109,7 +109,7 @@ def main() -> int:
             print(f"check_queries: {error}", file=sys.stderr)
             return 2
 
-        for name in ("highlights", "brackets", "indents", "folds", "outline", "injections"):
+        for name in ("highlights", "brackets", "indents", "folds", "outline"):
             query = ROOT / f"languages/tdm/{name}.scm"
             compiled = run_query(cli, checkout, query)
             if compiled.returncode != 0:
@@ -117,8 +117,6 @@ def main() -> int:
                     f"{query.relative_to(ROOT)} does not compile against {rev[:7]}: "
                     f"{compiled.stderr.strip()}"
                 )
-                continue
-            if name == "injections":
                 continue
 
             matched = run_query(cli, checkout, query, SAMPLE)
