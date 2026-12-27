@@ -142,6 +142,13 @@ NESTED_SIGNATURE_SOURCE = (
     'fn outer(a: number, b: number): number { return a + b; }\n'
     'const value = outer(inner(1, 2), 3);\n'
 )
+IMPORTED_SIGNATURE_SOURCE = (
+    'export fn scale(value: number, factor: number): number { return value * factor; }\n'
+)
+IMPORTING_SIGNATURE_SOURCE = (
+    'import { scale } from "./lib/signatures.tdm";\n'
+    'println(scale(2, 3));\n'
+)
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -385,6 +392,8 @@ def main() -> int:
         empty_file = root / "empty.tdm"
         signature_file = root / "signature.tdm"
         nested_signature_file = root / "nested_signature.tdm"
+        signatures_lib = root / "lib" / "signatures.tdm"
+        importing_signature_file = root / "importing_signature.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -401,6 +410,8 @@ def main() -> int:
         empty_file.write_text(EMPTY_SOURCE)
         signature_file.write_text(SIGNATURE_SOURCE)
         nested_signature_file.write_text(NESTED_SIGNATURE_SOURCE)
+        signatures_lib.write_text(IMPORTED_SIGNATURE_SOURCE)
+        importing_signature_file.write_text(IMPORTING_SIGNATURE_SOURCE)
 
         client = Client(lsp)
         try:
@@ -1019,6 +1030,31 @@ def main() -> int:
                 errors.append(
                     "signature help after the nested call did not show the outer "
                     f"signature: {outer_signature}"
+                )
+
+            importing_signature_uri = importing_signature_file.as_uri()
+            open_document(
+                client, importing_signature_uri, IMPORTING_SIGNATURE_SOURCE
+            )
+            imported_signature = signature_help(
+                client, 36, importing_signature_uri, 1, 16
+            ).get("result")
+            if (
+                not imported_signature
+                or imported_signature["signatures"][0].get("label")
+                != "fn scale(value: number, factor: number): number"
+                or [
+                    parameter.get("label")
+                    for parameter in imported_signature["signatures"][0].get(
+                        "parameters", []
+                    )
+                ]
+                != ["value: number", "factor: number"]
+                or imported_signature.get("activeParameter") != 1
+            ):
+                errors.append(
+                    "signature help on the imported function did not show its "
+                    f"signature: {imported_signature}"
                 )
         except TimeoutError as error:
             errors.append(str(error))
