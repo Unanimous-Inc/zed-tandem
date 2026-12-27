@@ -200,6 +200,16 @@ cursor. A missing file returns nothing. Zed shows completions as you type
 completions`** action (`ctrl-space` on macOS and Linux) to open the menu
 yourself.
 
+`tdm-lsp` also answers `textDocument/documentLink` for import statements: each
+import source string becomes a link to the imported file, resolving a missing
+`.tdm` extension and a directory `index.tdm`. Several names imported from the
+same statement share one link, and an import whose target cannot be found
+keeps its range and tooltip without a target. A file with no imports returns
+an empty list, and a missing file returns nothing. Zed queries and displays
+document links by default (`lsp_document_links` is `true`); hover the source
+string to see the tooltip and cmd-click it (ctrl-click on Linux) to open the
+imported file.
+
 ## Settings
 
 The extension honors Zed's `lsp.tdm-lsp` settings (`zed: open settings` opens
