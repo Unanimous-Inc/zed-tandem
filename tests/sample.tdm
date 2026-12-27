@@ -172,7 +172,7 @@ fn main() {
     println(k);
   }
 
-  for (k in obj) {
+  for (const k in obj) {
     println(k);
   }
 
