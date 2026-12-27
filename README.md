@@ -67,9 +67,13 @@ git clone https://github.com/Unanimous-Inc/tandem.nvim ~/Projects/tandem.nvim
 If `tdm-lsp` lives somewhere else, set `TANDEM_LSP` to its full path in your
 shell environment before starting Zed; `~` is not expanded there.
 
-The extension starts the server with the worktree's shell environment, so the
-`PATH` Zed was launched with does not hide `tandem` or `node`, and it sets
-`TANDEM_BIN` when `tandem` is on that `PATH` and you have not set it yourself.
+When the extension resolves the server (no `lsp.tdm-lsp.binary.path`), it
+starts it with the worktree's shell environment, so the `PATH` Zed was launched
+with does not hide `tandem` or `node`, and it sets `TANDEM_BIN` when `tandem`
+is on that `PATH` and you have not set it yourself. When `binary.path` is set,
+Zed starts that binary directly and does not call the extension's command, so
+`TANDEM_BIN` is not added for you: put it in your shell environment or in
+`lsp.tdm-lsp.binary.env` (the example below does the latter).
 
 Diagnostics refresh when a file is opened and when it is saved. If the server
 cannot be found, downloaded or run, `zed: open log` shows the reason and the
@@ -101,13 +105,19 @@ the environment and the handshake as described above:
 
 - `binary.path` names the server to run and wins over `TANDEM_LSP`, `tdm-lsp`
   on `PATH` and the downloaded copy. Give an absolute path; `~` is not
-  expanded.
-- `binary.arguments` are appended to the server command: after the binary's
-  own arguments, or after the script path when the extension runs the
-  downloaded copy with Node.
-- `binary.env` is merged over the worktree's shell environment, so it can set
-  `TANDEM_BIN` or anything else the server reads; a key set here replaces the
-  same key from the shell.
+  expanded. Zed applies this setting itself: it starts the binary directly with
+  the worktree's shell environment plus `binary.env`, so the extension's
+  resolution, its `TANDEM_BIN` detection and the downloaded copy are not used.
+- `binary.arguments` replace the server command's arguments; they are not
+  appended. With `binary.path` or a `tdm-lsp` found on `PATH` the command has
+  no arguments of its own, so the list is passed to the server. With the
+  downloaded copy the command is `node <script>`, and replacing its arguments
+  would drop the script path, so the extension refuses a non-empty
+  `binary.arguments` with an error naming the conflict; install `tdm-lsp` on
+  `PATH` or set `binary.path` if you need to pass arguments.
+- `binary.env` is merged over the worktree's shell environment by Zed, so it
+  can set `TANDEM_BIN` or anything else the server reads; a key set here
+  replaces the same key from the shell.
 - `initialization_options` are sent to the server in `initialize`.
 - `settings` are returned as the server's workspace configuration: Zed answers
   `workspace/configuration` with them and sends them in
@@ -115,7 +125,8 @@ the environment and the handshake as described above:
 
 `tdm-lsp` reads its compiler path from `TANDEM_BIN`, so `binary.env.TANDEM_BIN`
 moves the compiler without touching the shell environment; `binary.arguments`
-are passed through for a server that takes them.
+are passed through for a server that takes them, except with the downloaded
+copy, which refuses them.
 
 ## Formatter
 
@@ -203,7 +214,8 @@ examples and benchmarks. Open the tandem checkout in Zed and run the
   provisioning rules in `src/lib.rs` and `src/settings.rs`, including the
   download, checksum and cache rules against a fake host, the `lsp.tdm-lsp`
   binary, arguments, environment, initialization options and settings rules,
-  and the SHA-256 vectors in `src/sha256.rs`.
+  the refusal of `binary.arguments` with the downloaded server, and the
+  SHA-256 vectors in `src/sha256.rs`.
 - `cargo build --locked --target wasm32-wasip2 --release` — the target Zed
   compiles extensions with.
 - `scripts/check_manifest.py` — the manifest, lockfile, language config,
@@ -240,8 +252,8 @@ the gates.
 | `extension.toml` | the manifest, the grammar pinned to a commit, the snippets file and the `tdm-lsp` language server |
 | `Cargo.toml` | the Rust crate that builds the language-server adapter |
 | `Cargo.lock` | the pinned dependency tree for the wasm build |
-| `src/lib.rs` | finds `tdm-lsp` through `lsp.tdm-lsp.binary.path`, `TANDEM_LSP` or `PATH`, downloads it from tandem.nvim at the pinned commit when none finds one, launches it with the worktree's shell environment plus `lsp.tdm-lsp.binary.env`, and forwards `lsp.tdm-lsp.initialization_options` and `settings` |
-| `src/settings.rs` | reads Zed's `lsp.tdm-lsp` settings: the binary override, extra arguments and environment, and the JSON forwarded to the server |
+| `src/lib.rs` | finds `tdm-lsp` through `lsp.tdm-lsp.binary.path`, `TANDEM_LSP` or `PATH`, downloads it from tandem.nvim at the pinned commit when none finds one, launches it with the worktree's shell environment and `TANDEM_BIN`, refuses `binary.arguments` with the downloaded copy, and forwards `lsp.tdm-lsp.initialization_options` and `settings` |
+| `src/settings.rs` | reads Zed's `lsp.tdm-lsp` settings: the binary override, the arguments that conflict with the downloaded server, and the JSON forwarded to the server |
 | `src/sha256.rs` | the SHA-256 the downloaded server is checked against, tested against the standard vectors |
 | `languages/tdm/config.toml` | name, `.tdm` suffix, `// ` and `/* */` comments, brackets, two-space indent |
 | `languages/tdm/highlights.scm` | highlighting, in Zed's capture set with fallbacks, including the 4.13 operator words, `extern`, `unsafe`, qualified types, C types, interface parameter markers and `?.` as punctuation |

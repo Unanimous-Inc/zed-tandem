@@ -63,7 +63,7 @@ impl zed::Extension for TandemExtension {
         let script = provision_server(&mut ZedHost { language_server_id }, &SERVER_PIN)?;
         let node = node_for_script(zed::node_binary_path().ok(), |name| worktree.which(name))
             .ok_or_else(no_node_message)?;
-        Ok(settings.command(node, vec![script], env))
+        downloaded_command(&settings, node, script, env)
     }
 
     /// `lsp.tdm-lsp.initialization_options`, passed to the server in
@@ -105,6 +105,32 @@ fn resolve_command(
     }
 
     which(BINARY_NAME).ok_or_else(missing_server_message)
+}
+
+/// The command for the downloaded server: Node runs the script. Zed replaces
+/// the command's arguments with `lsp.tdm-lsp.binary.arguments` when that list
+/// is set, which would drop the script path and leave Node with nothing to
+/// run, so a non-empty list is refused with the reason and the fix instead of
+/// letting the server fail to start.
+fn downloaded_command(
+    settings: &ServerSettings,
+    node: String,
+    script: String,
+    env: Vec<(String, String)>,
+) -> Result<zed::Command, String> {
+    if !settings.arguments().is_empty() {
+        return Err(format!(
+            "lsp.tdm-lsp.binary.arguments cannot be used with the downloaded server: \
+             Zed replaces the server command's arguments with that list, which would drop \
+             the script path {script}. Install {BINARY_NAME} on PATH or set \
+             lsp.tdm-lsp.binary.path to a server that takes arguments."
+        ));
+    }
+    Ok(zed::Command {
+        command: node,
+        args: vec![script],
+        env,
+    })
 }
 
 /// The environment handed to the server: the worktree's shell environment,
@@ -401,6 +427,54 @@ mod tests {
     fn server_env_leaves_tandem_bin_unset_without_a_compiler() {
         let result = server_env(&env(&[("PATH", "/usr/bin")]), |_| None);
         assert_eq!(env_value(&result, "TANDEM_BIN"), None);
+    }
+
+    #[test]
+    fn downloaded_command_runs_the_script_with_node() {
+        let settings = ServerSettings::default();
+        let command = downloaded_command(
+            &settings,
+            "/usr/bin/node".to_string(),
+            "/work/tandem/tdm-lsp-1019a4e.mjs".to_string(),
+            env(&[("PATH", "/usr/bin"), ("TANDEM_BIN", "/usr/bin/tandem")]),
+        )
+        .unwrap();
+        assert_eq!(command.command, "/usr/bin/node");
+        assert_eq!(command.args, vec!["/work/tandem/tdm-lsp-1019a4e.mjs"]);
+        assert_eq!(
+            env_value(&command.env, "TANDEM_BIN"),
+            Some("/usr/bin/tandem")
+        );
+    }
+
+    #[test]
+    fn downloaded_command_refuses_binary_arguments() {
+        let settings = ServerSettings::from_json(r#"{"binary": {"arguments": ["--stdio"]}}"#);
+        let error = downloaded_command(
+            &settings,
+            "/usr/bin/node".to_string(),
+            "/work/tandem/tdm-lsp-1019a4e.mjs".to_string(),
+            Vec::new(),
+        )
+        .unwrap_err();
+        assert!(error.contains("lsp.tdm-lsp.binary.arguments"), "{error}");
+        assert!(error.contains("downloaded server"), "{error}");
+        assert!(error.contains("/work/tandem/tdm-lsp-1019a4e.mjs"), "{error}");
+        assert!(error.contains("PATH"), "{error}");
+        assert!(error.contains("lsp.tdm-lsp.binary.path"), "{error}");
+    }
+
+    #[test]
+    fn downloaded_command_allows_empty_binary_arguments() {
+        let settings = ServerSettings::from_json(r#"{"binary": {"arguments": []}}"#);
+        let command = downloaded_command(
+            &settings,
+            "/usr/bin/node".to_string(),
+            "/work/tandem/tdm-lsp-1019a4e.mjs".to_string(),
+            Vec::new(),
+        )
+        .unwrap();
+        assert_eq!(command.args, vec!["/work/tandem/tdm-lsp-1019a4e.mjs"]);
     }
 
     #[test]
