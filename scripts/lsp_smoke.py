@@ -620,6 +620,22 @@ def main() -> int:
                     f"only the use: {local_uses}"
                 )
 
+            parameter_references = references(client, 22, hover_uri, 1, 16).get("result")
+            if (
+                not parameter_references
+                or len(parameter_references) != 2
+                or parameter_references[0].get("uri") != hover_uri
+                or parameter_references[0].get("range", {}).get("start")
+                != {"line": 0, "character": 7}
+                or parameter_references[1].get("uri") != hover_uri
+                or parameter_references[1].get("range", {}).get("start")
+                != {"line": 1, "character": 16}
+            ):
+                errors.append(
+                    "references on the parameter did not return the declaration and use: "
+                    f"{parameter_references}"
+                )
+
             importing_uri = importing.as_uri()
             open_document(client, importing_uri, IMPORTING_SOURCE)
             area_hover = hover(client, 12, importing_uri, 2, 9).get("result")
