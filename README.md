@@ -326,12 +326,13 @@ parts that live in this repository.
 - `scripts/check_snippets.py` — the snippets file is valid JSON in Zed's snippet
   format and every snippet body parses with the pinned grammar.
 - `scripts/lsp_smoke.py` — `tdm-lsp` answers initialize, diagnostics,
-  formatting and code actions over stdio, including the format-on-save
-  sequence (didOpen, didChange, didSave, formatting the buffer text), the
-  quick fixes for an unused binding and a missing semicolon (applied and
-  re-checked), and the initialization options and workspace configuration the
-  extension forwards. Needs `tdm-lsp` and `tandem` on `PATH` (`TDM_LSP` and
-  `TANDEM_BIN` override them).
+  formatting, code actions, hover and definition over stdio, including the
+  format-on-save sequence (didOpen, didChange, didSave, formatting the buffer
+  text), the quick fixes for an unused binding and a missing semicolon (applied
+  and re-checked), hover and definition in the same file and across named and
+  default imports, and the initialization options and workspace configuration
+  the extension forwards. Needs `tdm-lsp` and `tandem` on `PATH` (`TDM_LSP`
+  and `TANDEM_BIN` override them).
 
 `scripts/grammar.py` is the shared helper the query and snippet checks use to
 check out the pinned grammar and build its parser once per run.
@@ -366,7 +367,7 @@ the gates.
 | `scripts/check_queries.py` | compiles every query against the pinned grammar and checks the captures on the sample |
 | `scripts/check_snippets.py` | validates the snippets file and parses every snippet body with the pinned grammar |
 | `scripts/grammar.py` | checks out and builds the pinned grammar for the query and snippet checks |
-| `scripts/lsp_smoke.py` | speaks LSP to `tdm-lsp` over stdio, including the format-on-save sequence and the quick fixes |
+| `scripts/lsp_smoke.py` | speaks LSP to `tdm-lsp` over stdio, including the format-on-save sequence, the quick fixes, hover and definition |
 | `tests/sample.tdm` | the sample the query checks run against, covering the 4.13 and 6f6f509 syntax |
 | `.github/workflows/ci.yml` | runs `scripts/check.sh` on push and pull requests |
 | `CHANGELOG.md` | what changed in each extension version |
