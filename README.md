@@ -44,20 +44,33 @@ Diagnostics and formatting come from `tdm-lsp`, the stdio language server in
 `tandem fmt` for layout, so it needs the `tandem` compiler on `PATH` (or
 `TANDEM_BIN` pointing at it).
 
-Install it with tandem.nvim's `scripts/install.fish`, which links `tdm-lsp` and
-`tdm-fmt` into `~/.local/bin`:
+The extension finds the server in this order:
+
+1. `TANDEM_LSP`, when it names a path.
+2. `tdm-lsp` on the worktree's `PATH`.
+3. Otherwise it downloads `bin/tdm-lsp.mjs` from tandem.nvim at the commit
+   `src/lib.rs` pins (`1019a4e`) into its working directory, once per pinned
+   commit, and runs it with Zed's Node (or `node` on `PATH`). The first start
+   needs network access.
+
+To install the server yourself instead, tandem.nvim's `scripts/install.fish`
+links `tdm-lsp` and `tdm-fmt` into `~/.local/bin`:
 
 ```fish
 git clone https://github.com/Unanimous-Inc/tandem.nvim ~/Projects/tandem.nvim
 ~/Projects/tandem.nvim/scripts/install.fish
 ```
 
-The extension looks for `tdm-lsp` on the worktree's `PATH`. If it lives
-somewhere else, set `TANDEM_LSP` to its full path in your shell environment
-before starting Zed; `~` is not expanded there.
+If `tdm-lsp` lives somewhere else, set `TANDEM_LSP` to its full path in your
+shell environment before starting Zed; `~` is not expanded there.
 
-Diagnostics refresh when a file is opened and when it is saved. A missing
-`tdm-lsp` shows up in `zed: open log` with the install hint.
+The extension starts the server with the worktree's shell environment, so the
+`PATH` Zed was launched with does not hide `tandem` or `node`, and it sets
+`TANDEM_BIN` when `tandem` is on that `PATH` and you have not set it yourself.
+
+Diagnostics refresh when a file is opened and when it is saved. If the server
+cannot be found, downloaded or run, `zed: open log` shows the reason and the
+install hint.
 
 ## Formatter
 
@@ -162,7 +175,7 @@ check out the pinned grammar and build its parser once per run.
 | `extension.toml` | the manifest, the grammar pinned to a commit, the snippets file and the `tdm-lsp` language server |
 | `Cargo.toml` | the Rust crate that builds the language-server adapter |
 | `Cargo.lock` | the pinned dependency tree for the wasm build |
-| `src/lib.rs` | finds `tdm-lsp` on `PATH` or `TANDEM_LSP` and launches it |
+| `src/lib.rs` | finds `tdm-lsp` on `PATH` or `TANDEM_LSP`, downloads it from tandem.nvim at the pinned commit when neither finds one, and launches it with the worktree's shell environment |
 | `languages/tdm/config.toml` | name, `.tdm` suffix, `// ` and `/* */` comments, brackets, two-space indent |
 | `languages/tdm/highlights.scm` | highlighting, in Zed's capture set with fallbacks, including the 4.13 operator words, `extern`, `unsafe`, qualified types and C types |
 | `languages/tdm/brackets.scm` | bracket matching and rainbow brackets |
