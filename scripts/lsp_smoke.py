@@ -271,6 +271,15 @@ HIGHLIGHT_PARAMETER_SOURCE = (
     '  return a + b;\n'
     '}\n'
 )
+HIGHLIGHT_IMPORTED_SOURCE = 'export fn area(r: number): number { return r * r; }\n'
+HIGHLIGHT_IMPORTING_SOURCE = (
+    'import { area } from "./lib/highlight_geometry.tdm";\n'
+    'println(area(2));\n'
+)
+HIGHLIGHT_ALIAS_SOURCE = (
+    'import { area as shape } from "./lib/highlight_geometry.tdm";\n'
+    'println(shape(2));\n'
+)
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -609,6 +618,9 @@ def main() -> int:
         rename_unknown_name_file = root / "rename_unknown_name.tdm"
         highlight_file = root / "highlight.tdm"
         highlight_parameter_file = root / "highlight_parameter.tdm"
+        highlight_geometry = root / "lib" / "highlight_geometry.tdm"
+        highlight_importing_file = root / "highlight_importing.tdm"
+        highlight_alias_file = root / "highlight_alias.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -652,6 +664,9 @@ def main() -> int:
         rename_unknown_name_file.write_text(RENAME_UNKNOWN_NAME_SOURCE)
         highlight_file.write_text(HIGHLIGHT_SOURCE)
         highlight_parameter_file.write_text(HIGHLIGHT_PARAMETER_SOURCE)
+        highlight_geometry.write_text(HIGHLIGHT_IMPORTED_SOURCE)
+        highlight_importing_file.write_text(HIGHLIGHT_IMPORTING_SOURCE)
+        highlight_alias_file.write_text(HIGHLIGHT_ALIAS_SOURCE)
 
         client = Client(lsp)
         try:
@@ -1817,6 +1832,66 @@ def main() -> int:
                 errors.append(
                     "document highlights on the parameter did not mark the "
                     f"declaration as a write and the use as a read: {parameter_highlights}"
+                )
+
+            highlight_importing_uri = highlight_importing_file.as_uri()
+            open_document(
+                client, highlight_importing_uri, HIGHLIGHT_IMPORTING_SOURCE
+            )
+            imported_highlights = document_highlights(
+                client, 63, highlight_importing_uri, 1, 8
+            ).get("result")
+            if [
+                (
+                    item.get("range", {}).get("start"),
+                    item.get("range", {}).get("end"),
+                    item.get("kind"),
+                )
+                for item in (imported_highlights or [])
+            ] != [
+                (
+                    {"line": 0, "character": 9},
+                    {"line": 0, "character": 13},
+                    3,
+                ),
+                (
+                    {"line": 1, "character": 8},
+                    {"line": 1, "character": 12},
+                    2,
+                ),
+            ]:
+                errors.append(
+                    "document highlights on the imported function did not mark the "
+                    f"import as a write and the use as a read: {imported_highlights}"
+                )
+
+            highlight_alias_uri = highlight_alias_file.as_uri()
+            open_document(client, highlight_alias_uri, HIGHLIGHT_ALIAS_SOURCE)
+            alias_highlights = document_highlights(
+                client, 64, highlight_alias_uri, 1, 8
+            ).get("result")
+            if [
+                (
+                    item.get("range", {}).get("start"),
+                    item.get("range", {}).get("end"),
+                    item.get("kind"),
+                )
+                for item in (alias_highlights or [])
+            ] != [
+                (
+                    {"line": 0, "character": 17},
+                    {"line": 0, "character": 22},
+                    3,
+                ),
+                (
+                    {"line": 1, "character": 8},
+                    {"line": 1, "character": 13},
+                    2,
+                ),
+            ]:
+                errors.append(
+                    "document highlights on the alias did not mark the alias as a "
+                    f"write and the use as a read: {alias_highlights}"
                 )
         except TimeoutError as error:
             errors.append(str(error))
