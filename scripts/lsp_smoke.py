@@ -302,6 +302,7 @@ COMPLETION_IMPORTING_SOURCE = (
     'println(shape(2));\n'
 )
 COMPLETION_EMPTY_SOURCE = ""
+COMPLETION_PREFIX_SOURCE = 'const value = 1;\n'
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -675,6 +676,7 @@ def main() -> int:
         completion_version = root / "lib" / "completion_version.tdm"
         completion_importing_file = root / "completion_importing.tdm"
         completion_empty_file = root / "completion_empty.tdm"
+        completion_prefix_file = root / "completion_prefix.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -730,6 +732,7 @@ def main() -> int:
         completion_version.write_text(COMPLETION_DEFAULT_SOURCE)
         completion_importing_file.write_text(COMPLETION_IMPORTING_SOURCE)
         completion_empty_file.write_text(COMPLETION_EMPTY_SOURCE)
+        completion_prefix_file.write_text(COMPLETION_PREFIX_SOURCE)
 
         client = Client(lsp)
         try:
@@ -2152,6 +2155,25 @@ def main() -> int:
                             f"completion did not offer the keyword {keyword}: "
                             f"{keyword_item}"
                         )
+
+            completion_prefix_uri = completion_prefix_file.as_uri()
+            open_document(
+                client, completion_prefix_uri, COMPLETION_PREFIX_SOURCE
+            )
+            prefix_completion = completion(
+                client, 72, completion_prefix_uri, 0, 8
+            ).get("result")
+            if not isinstance(prefix_completion, dict):
+                errors.append(
+                    f"completion with a prefix returned {prefix_completion}"
+                )
+            else:
+                items = prefix_completion.get("items", [])
+                if [item.get("label") for item in items] != ["value"]:
+                    errors.append(
+                        "completion did not filter by the prefix before the "
+                        f"cursor: {items}"
+                    )
         except TimeoutError as error:
             errors.append(str(error))
         finally:
