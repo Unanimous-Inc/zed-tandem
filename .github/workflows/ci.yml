@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: check
+    runs-on: ubuntu-latest
+    # The job builds the Tandem compiler from source, the pinned grammar and
+    # the extension, then runs scripts/check.sh. The ceiling is for a hang.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Add the wasm32-wasip2 target
+        run: |
+          rustup target add wasm32-wasip2
+          rustc --version
+          cargo --version
+
+      - name: Install the tree-sitter CLI
+        run: |
+          npm install --global tree-sitter-cli@0.27.3
+          tree-sitter --version
+
+      # The README documents the extension against Tandem 4.13.0 and
+      # scripts/lsp_smoke.py uses the 4.13 type names, so the compiler is built
+      # from the v4.13.0 tag rather than main. Bump the tag with the README.
+      - name: Build the Tandem compiler
+        run: |
+          set -euo pipefail
+          git clone --quiet --branch v4.13.0 --depth 1 https://github.com/Unanimous-Inc/tandem.git "$RUNNER_TEMP/tandem"
+          make -C "$RUNNER_TEMP/tandem" -j2
+          echo "$RUNNER_TEMP/tandem/bin" >> "$GITHUB_PATH"
+
+      # tdm-lsp is read from the same tandem.nvim commit the extension pins
+      # for provisioning, so the smoke test covers the server a user gets.
+      - name: Install tdm-lsp
+        run: |
+          set -euo pipefail
+          git clone --quiet https://github.com/Unanimous-Inc/tandem.nvim.git "$RUNNER_TEMP/tandem.nvim"
+          git -C "$RUNNER_TEMP/tandem.nvim" checkout --quiet 1019a4ef3b1b8c142be1716659a369a11da52739
+          install -D -m 755 "$RUNNER_TEMP/tandem.nvim/bin/tdm-lsp.mjs" "$RUNNER_TEMP/bin/tdm-lsp"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Run the gates
+        run: ./scripts/check.sh
