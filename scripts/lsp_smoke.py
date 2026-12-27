@@ -225,6 +225,20 @@ def hover(client: Client, request_id: int, uri: str, line: int, character: int) 
     return client.wait_for(lambda m: m.get("id") == request_id)
 
 
+def definition(client: Client, request_id: int, uri: str, line: int, character: int) -> dict:
+    client.send(
+        {
+            "id": request_id,
+            "method": "textDocument/definition",
+            "params": {
+                "textDocument": {"uri": uri},
+                "position": {"line": line, "character": character},
+            },
+        }
+    )
+    return client.wait_for(lambda m: m.get("id") == request_id)
+
+
 def apply_edit(text: str, edit: dict) -> str:
     lines = text.split("\n")
     start = edit["range"]["start"]
@@ -516,6 +530,29 @@ def main() -> int:
             unknown_hover = hover(client, 11, hover_uri, 5, 9).get("result")
             if unknown_hover is not None:
                 errors.append(f"hover on an unknown name returned {unknown_hover}")
+            call_definition = definition(client, 15, hover_uri, 4, 15).get("result")
+            if (
+                not call_definition
+                or call_definition.get("uri") != hover_uri
+                or call_definition.get("range", {}).get("start") != {"line": 0, "character": 3}
+            ):
+                errors.append(
+                    f"definition on the call did not return the declaration: {call_definition}"
+                )
+            parameter_definition = definition(client, 16, hover_uri, 1, 16).get("result")
+            if (
+                not parameter_definition
+                or parameter_definition.get("uri") != hover_uri
+                or parameter_definition.get("range", {}).get("start")
+                != {"line": 0, "character": 7}
+            ):
+                errors.append(
+                    "definition on the parameter did not return the parameter: "
+                    f"{parameter_definition}"
+                )
+            unknown_definition = definition(client, 17, hover_uri, 5, 9).get("result")
+            if unknown_definition is not None:
+                errors.append(f"definition on an unknown name returned {unknown_definition}")
 
             importing_uri = importing.as_uri()
             open_document(client, importing_uri, IMPORTING_SOURCE)
