@@ -21,6 +21,12 @@ const TANDEM_NVIM_REV: &str = "1019a4ef3b1b8c142be1716659a369a11da52739";
 /// truncated file cannot run as the server.
 const TANDEM_NVIM_SHA256: &str = "b270a1f1035d75fcc22d1102332fd26cb71f1e7ad8d2a6d33b9e2a8babbdd0aa";
 
+/// The Tandem compiler release the extension's grammar, queries and pinned
+/// `tdm-lsp` are documented against. The provisioned server parses `tandem
+/// check`, `tandem lint` and `tandem fmt` output, so a compiler from another
+/// release is refused with both versions named.
+const TANDEM_VERSION: &str = "4.13.0";
+
 /// The pinned server: the tandem.nvim commit and the SHA-256 of its
 /// `bin/tdm-lsp.mjs`. Both are checked before the script runs.
 struct ServerPin<'a> {
