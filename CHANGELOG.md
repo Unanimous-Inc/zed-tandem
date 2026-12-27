@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.14.0
+
+- `tdm-lsp` now answers `textDocument/signatureHelp` inside a function call: it
+  shows the callee's signature and the active parameter, counting commas at the
+  call's own nesting level, for local, imported and `extern` functions, and
+  returns nothing outside a call or for a name that is not a function; run
+  `editor: show signature help` (`cmd-i` on macOS, `ctrl-i` on Linux), or set
+  `auto_signature_help` to `true` to show it automatically while inside
+  parentheses
+- the provisioned server moves to tandem.nvim `df8127d`, which adds
+  `signatureHelpProvider` with `(` and `,` as trigger characters;
+  `TANDEM_NVIM_REV`, `TANDEM_NVIM_SHA256`, the CI workflow and the README name
+  the new commit
+- `scripts/lsp_smoke.py` checks `signatureHelpProvider` and its trigger
+  characters, signature help for a local call (first and second argument), the
+  innermost nested call, an imported function, an `extern` function and a
+  function with no parameters, and nothing outside a call, after the call
+  closes, on an unknown callee or on a non-function; `scripts/check_manifest.py`
+  checks the smoke test exercises `textDocument/signatureHelp` and
+  `signatureHelpProvider` and the README names signature help
+
 ## 0.13.0
 
 - `tdm-lsp` now answers references: run `editor: find all references`

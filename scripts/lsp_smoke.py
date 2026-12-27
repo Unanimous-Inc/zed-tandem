@@ -7,8 +7,9 @@ speaks the same LSP handshake Zed does and checks the answers the extension
 depends on:
 
 - initialize advertises formatting, the quickfix code actions, hover,
-  definition, references and document symbols, with the `initializationOptions`
-  the extension forwards from `lsp.tdm-lsp.initialization_options`;
+  definition, references, document symbols and signature help, with the
+  `initializationOptions` the extension forwards from
+  `lsp.tdm-lsp.initialization_options`;
 - `workspace/didChangeConfiguration`, which Zed sends with the workspace
   configuration the extension returns from `lsp.tdm-lsp.settings`, does not
   disturb the server;
@@ -31,7 +32,11 @@ depends on:
 - textDocument/documentSymbol lists the file's functions, classes, interfaces,
   enums, type aliases, `extern` functions and `let`/`const` bindings with their
   kinds, declaration and name ranges and function parameters as children, an
-  empty list for an empty file and nothing for a missing file.
+  empty list for an empty file and nothing for a missing file;
+- textDocument/signatureHelp shows the callee's signature and the active
+  parameter inside a call — a local function, the innermost nested call, an
+  imported function, an `extern` function and a function with no parameters —
+  and returns nothing outside a call or for a name that is not a function.
 
 tdm-lsp is read from $TDM_LSP or PATH, and tandem from $TANDEM_BIN or PATH.
 """
@@ -126,6 +131,49 @@ PARAMETERS_SOURCE = (
     '}\n'
 )
 EMPTY_SOURCE = ''
+SIGNATURE_SOURCE = (
+    'fn add(a: number, b: number): number {\n'
+    '  return a + b;\n'
+    '}\n'
+    'const value = add(1, 2);\n'
+)
+NESTED_SIGNATURE_SOURCE = (
+    'fn inner(x: number, y: number): number { return x + y; }\n'
+    'fn outer(a: number, b: number): number { return a + b; }\n'
+    'const value = outer(inner(1, 2), 3);\n'
+)
+IMPORTED_SIGNATURE_SOURCE = (
+    'export fn scale(value: number, factor: number): number { return value * factor; }\n'
+)
+IMPORTING_SIGNATURE_SOURCE = (
+    'import { scale } from "./lib/signatures.tdm";\n'
+    'println(scale(2, 3));\n'
+)
+EXTERN_SIGNATURE_SOURCE = (
+    'extern fn puts(s: string): void;\n'
+    'fn main(): void {\n'
+    '  puts("hi");\n'
+    '}\n'
+)
+NO_PARAMETERS_SIGNATURE_SOURCE = (
+    'fn greet(): void {\n'
+    '  return;\n'
+    '}\n'
+    'fn main(): void {\n'
+    '  greet();\n'
+    '}\n'
+)
+UNKNOWN_CALLEE_SIGNATURE_SOURCE = (
+    'fn main(): void {\n'
+    '  missing(1);\n'
+    '}\n'
+)
+NON_FUNCTION_SIGNATURE_SOURCE = (
+    'const value = 1;\n'
+    'fn main(): void {\n'
+    '  value(1);\n'
+    '}\n'
+)
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -317,6 +365,22 @@ def document_symbols(client: Client, request_id: int, uri: str) -> dict:
     return client.wait_for(lambda m: m.get("id") == request_id)
 
 
+def signature_help(
+    client: Client, request_id: int, uri: str, line: int, character: int
+) -> dict:
+    client.send(
+        {
+            "id": request_id,
+            "method": "textDocument/signatureHelp",
+            "params": {
+                "textDocument": {"uri": uri},
+                "position": {"line": line, "character": character},
+            },
+        }
+    )
+    return client.wait_for(lambda m: m.get("id") == request_id)
+
+
 def apply_edit(text: str, edit: dict) -> str:
     lines = text.split("\n")
     start = edit["range"]["start"]
@@ -351,6 +415,14 @@ def main() -> int:
         ranges_file = root / "ranges.tdm"
         parameters_file = root / "parameters.tdm"
         empty_file = root / "empty.tdm"
+        signature_file = root / "signature.tdm"
+        nested_signature_file = root / "nested_signature.tdm"
+        signatures_lib = root / "lib" / "signatures.tdm"
+        importing_signature_file = root / "importing_signature.tdm"
+        extern_signature_file = root / "extern_signature.tdm"
+        no_parameters_signature_file = root / "no_parameters_signature.tdm"
+        unknown_callee_file = root / "unknown_callee.tdm"
+        non_function_file = root / "non_function.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -365,6 +437,14 @@ def main() -> int:
         ranges_file.write_text(RANGES_SOURCE)
         parameters_file.write_text(PARAMETERS_SOURCE)
         empty_file.write_text(EMPTY_SOURCE)
+        signature_file.write_text(SIGNATURE_SOURCE)
+        nested_signature_file.write_text(NESTED_SIGNATURE_SOURCE)
+        signatures_lib.write_text(IMPORTED_SIGNATURE_SOURCE)
+        importing_signature_file.write_text(IMPORTING_SIGNATURE_SOURCE)
+        extern_signature_file.write_text(EXTERN_SIGNATURE_SOURCE)
+        no_parameters_signature_file.write_text(NO_PARAMETERS_SIGNATURE_SOURCE)
+        unknown_callee_file.write_text(UNKNOWN_CALLEE_SIGNATURE_SOURCE)
+        non_function_file.write_text(NON_FUNCTION_SIGNATURE_SOURCE)
 
         client = Client(lsp)
         try:
@@ -405,6 +485,21 @@ def main() -> int:
                 errors.append("initialize did not advertise referencesProvider")
             if not capabilities.get("documentSymbolProvider"):
                 errors.append("initialize did not advertise documentSymbolProvider")
+            signature_help_provider = capabilities.get("signatureHelpProvider")
+            if not signature_help_provider:
+                errors.append("initialize did not advertise signatureHelpProvider")
+            else:
+                triggers = (
+                    signature_help_provider.get("triggerCharacters", [])
+                    if isinstance(signature_help_provider, dict)
+                    else []
+                )
+                for trigger in ("(", ","):
+                    if trigger not in triggers:
+                        errors.append(
+                            "signatureHelpProvider does not trigger on "
+                            f"{trigger!r}: {signature_help_provider}"
+                        )
             client.send({"method": "initialized", "params": {}})
             client.send(
                 {
@@ -906,6 +1001,173 @@ def main() -> int:
             if missing_symbols is not None:
                 errors.append(
                     f"document symbols of a missing file returned {missing_symbols}"
+                )
+
+            signature_uri = signature_file.as_uri()
+            open_document(client, signature_uri, SIGNATURE_SOURCE)
+            first_signature = signature_help(client, 32, signature_uri, 3, 18).get(
+                "result"
+            )
+            if (
+                not first_signature
+                or len(first_signature.get("signatures", [])) != 1
+                or first_signature["signatures"][0].get("label")
+                != "fn add(a: number, b: number): number"
+                or [
+                    parameter.get("label")
+                    for parameter in first_signature["signatures"][0].get(
+                        "parameters", []
+                    )
+                ]
+                != ["a: number", "b: number"]
+                or first_signature.get("activeSignature") != 0
+                or first_signature.get("activeParameter") != 0
+            ):
+                errors.append(
+                    "signature help on the first argument did not show the signature: "
+                    f"{first_signature}"
+                )
+            second_signature = signature_help(client, 33, signature_uri, 3, 21).get(
+                "result"
+            )
+            if not second_signature or second_signature.get("activeParameter") != 1:
+                errors.append(
+                    "signature help on the second argument did not advance the active "
+                    f"parameter: {second_signature}"
+                )
+
+            nested_uri = nested_signature_file.as_uri()
+            open_document(client, nested_uri, NESTED_SIGNATURE_SOURCE)
+            inner_signature = signature_help(client, 34, nested_uri, 2, 29).get(
+                "result"
+            )
+            if (
+                not inner_signature
+                or inner_signature["signatures"][0].get("label")
+                != "fn inner(x: number, y: number): number"
+                or inner_signature.get("activeParameter") != 1
+            ):
+                errors.append(
+                    "signature help inside the nested call did not show the inner "
+                    f"signature: {inner_signature}"
+                )
+            outer_signature = signature_help(client, 35, nested_uri, 2, 33).get(
+                "result"
+            )
+            if (
+                not outer_signature
+                or outer_signature["signatures"][0].get("label")
+                != "fn outer(a: number, b: number): number"
+                or outer_signature.get("activeParameter") != 1
+            ):
+                errors.append(
+                    "signature help after the nested call did not show the outer "
+                    f"signature: {outer_signature}"
+                )
+
+            importing_signature_uri = importing_signature_file.as_uri()
+            open_document(
+                client, importing_signature_uri, IMPORTING_SIGNATURE_SOURCE
+            )
+            imported_signature = signature_help(
+                client, 36, importing_signature_uri, 1, 16
+            ).get("result")
+            if (
+                not imported_signature
+                or imported_signature["signatures"][0].get("label")
+                != "fn scale(value: number, factor: number): number"
+                or [
+                    parameter.get("label")
+                    for parameter in imported_signature["signatures"][0].get(
+                        "parameters", []
+                    )
+                ]
+                != ["value: number", "factor: number"]
+                or imported_signature.get("activeParameter") != 1
+            ):
+                errors.append(
+                    "signature help on the imported function did not show its "
+                    f"signature: {imported_signature}"
+                )
+
+            extern_signature_uri = extern_signature_file.as_uri()
+            open_document(client, extern_signature_uri, EXTERN_SIGNATURE_SOURCE)
+            extern_signature = signature_help(
+                client, 37, extern_signature_uri, 2, 8
+            ).get("result")
+            if (
+                not extern_signature
+                or extern_signature["signatures"][0].get("label")
+                != "extern fn puts(s: string): void"
+                or [
+                    parameter.get("label")
+                    for parameter in extern_signature["signatures"][0].get(
+                        "parameters", []
+                    )
+                ]
+                != ["s: string"]
+                or extern_signature.get("activeParameter") != 0
+            ):
+                errors.append(
+                    "signature help on the extern function did not show its "
+                    f"signature: {extern_signature}"
+                )
+
+            no_parameters_uri = no_parameters_signature_file.as_uri()
+            open_document(
+                client, no_parameters_uri, NO_PARAMETERS_SIGNATURE_SOURCE
+            )
+            no_parameters_signature = signature_help(
+                client, 38, no_parameters_uri, 4, 8
+            ).get("result")
+            if (
+                not no_parameters_signature
+                or no_parameters_signature["signatures"][0].get("label")
+                != "fn greet(): void"
+                or no_parameters_signature["signatures"][0].get("parameters") != []
+                or no_parameters_signature.get("activeParameter") != 0
+            ):
+                errors.append(
+                    "signature help on the no-parameter function did not show its "
+                    f"signature: {no_parameters_signature}"
+                )
+
+            outside_signature = signature_help(
+                client, 39, signature_uri, 1, 14
+            ).get("result")
+            if outside_signature is not None:
+                errors.append(
+                    f"signature help outside a call returned {outside_signature}"
+                )
+            closed_signature = signature_help(
+                client, 40, signature_uri, 1, 23
+            ).get("result")
+            if closed_signature is not None:
+                errors.append(
+                    "signature help after the call closed returned "
+                    f"{closed_signature}"
+                )
+            unknown_callee_uri = unknown_callee_file.as_uri()
+            open_document(
+                client, unknown_callee_uri, UNKNOWN_CALLEE_SIGNATURE_SOURCE
+            )
+            unknown_callee_signature = signature_help(
+                client, 41, unknown_callee_uri, 1, 10
+            ).get("result")
+            if unknown_callee_signature is not None:
+                errors.append(
+                    "signature help on an unknown callee returned "
+                    f"{unknown_callee_signature}"
+                )
+            non_function_uri = non_function_file.as_uri()
+            open_document(client, non_function_uri, NON_FUNCTION_SIGNATURE_SOURCE)
+            non_function_signature = signature_help(
+                client, 42, non_function_uri, 2, 8
+            ).get("result")
+            if non_function_signature is not None:
+                errors.append(
+                    "signature help on a non-function callee returned "
+                    f"{non_function_signature}"
                 )
         except TimeoutError as error:
             errors.append(str(error))
