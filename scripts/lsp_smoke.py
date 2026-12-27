@@ -204,6 +204,12 @@ INLAY_IMPORTING_SOURCE = (
     'import { area } from "./lib/inlay_geometry.tdm";\n'
     'println(area(2, 3));\n'
 )
+INLAY_EXTERN_SOURCE = (
+    'extern fn puts(s: string): void;\n'
+    'fn main(): void {\n'
+    '  puts("hi");\n'
+    '}\n'
+)
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -472,6 +478,7 @@ def main() -> int:
         inlay_nested_file = root / "inlay_nested.tdm"
         inlay_geometry = root / "lib" / "inlay_geometry.tdm"
         inlay_importing_file = root / "inlay_importing.tdm"
+        inlay_extern_file = root / "inlay_extern.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -499,6 +506,7 @@ def main() -> int:
         inlay_nested_file.write_text(INLAY_NESTED_SOURCE)
         inlay_geometry.write_text(INLAY_IMPORTED_SOURCE)
         inlay_importing_file.write_text(INLAY_IMPORTING_SOURCE)
+        inlay_extern_file.write_text(INLAY_EXTERN_SOURCE)
 
         client = Client(lsp)
         try:
@@ -1299,6 +1307,22 @@ def main() -> int:
                 errors.append(
                     "inlay hints on the imported function did not show the parameter "
                     f"names: {imported_hints}"
+                )
+
+            inlay_extern_uri = inlay_extern_file.as_uri()
+            open_document(client, inlay_extern_uri, INLAY_EXTERN_SOURCE)
+            extern_hints = inlay_hints(
+                client, 47, inlay_extern_uri, FULL_RANGE
+            ).get("result")
+            if (
+                not extern_hints
+                or len(extern_hints) != 1
+                or extern_hints[0].get("position") != {"line": 2, "character": 7}
+                or extern_hints[0].get("label") != "s:"
+            ):
+                errors.append(
+                    "inlay hints on the extern function did not show the parameter "
+                    f"name: {extern_hints}"
                 )
         except TimeoutError as error:
             errors.append(str(error))
