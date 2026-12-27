@@ -148,13 +148,17 @@ REQUIRED_CAPTURE_LINES = {
 }
 
 # Captures that must not appear on the sample: `?.` is punctuation, not an
-# operator.
+# operator, and a class is not a function text object or the other way round.
 FORBIDDEN_CAPTURE_TEXTS = {
     "highlights": {
         "operator": ("?.",),
     },
     "runnables": {
         "run": ("add", "dist", "fetchData"),
+    },
+    "textobjects": {
+        "function.around": ("class {}", "abstract class {}"),
+        "class.around": ("fn (): void {}", "async fn (): void {}"),
     },
 }
 
