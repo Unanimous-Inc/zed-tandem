@@ -96,6 +96,15 @@ REQUIRED_CAPTURE_TEXTS = {
             "this.name = v;",
             "p * 2",
         ),
+        "class.around": (
+            "class {}",
+            "abstract class {}",
+        ),
+        "class.inside": (
+            "area(): f64;",
+            "Red = 1",
+            "static count: f64 = 0;",
+        ),
     },
 }
 
