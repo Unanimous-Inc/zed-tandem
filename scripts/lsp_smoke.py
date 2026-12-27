@@ -8,8 +8,9 @@ depends on:
 
 - initialize advertises formatting, the quickfix code actions, hover,
   definition, references, document symbols, signature help, inlay hints, rename,
-  document highlights and completion, with the `initializationOptions` the
-  extension forwards from `lsp.tdm-lsp.initialization_options`;
+  document highlights, completion and document links, with the
+  `initializationOptions` the extension forwards from
+  `lsp.tdm-lsp.initialization_options`;
 - `workspace/didChangeConfiguration`, which Zed sends with the workspace
   configuration the extension returns from `lsp.tdm-lsp.settings`, does not
   disturb the server;
@@ -831,6 +832,16 @@ def main() -> int:
                 )
             if not capabilities.get("completionProvider"):
                 errors.append("initialize did not advertise completionProvider")
+            document_link_provider = capabilities.get("documentLinkProvider")
+            if not document_link_provider:
+                errors.append("initialize did not advertise documentLinkProvider")
+            elif isinstance(document_link_provider, dict) and document_link_provider.get(
+                "resolveProvider"
+            ):
+                errors.append(
+                    "documentLinkProvider advertises resolveProvider, which the "
+                    f"server does not answer: {document_link_provider}"
+                )
             client.send({"method": "initialized", "params": {}})
             client.send(
                 {
