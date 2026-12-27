@@ -111,6 +111,9 @@ FORBIDDEN_CAPTURE_TEXTS = {
     "highlights": {
         "operator": ("?.",),
     },
+    "runnables": {
+        "run": ("add", "dist", "fetchData"),
+    },
 }
 
 CAPTURE_LINE = re.compile(
