@@ -210,6 +210,20 @@ INLAY_EXTERN_SOURCE = (
     '  puts("hi");\n'
     '}\n'
 )
+INLAY_DECLARATION_SOURCE = (
+    'fn add(a: number, b: number): number { return a + b; }\n'
+)
+INLAY_UNKNOWN_SOURCE = (
+    'fn main(): void {\n'
+    '  missing(1);\n'
+    '}\n'
+)
+INLAY_NON_FUNCTION_SOURCE = (
+    'const value = 1;\n'
+    'fn main(): void {\n'
+    '  value(1);\n'
+    '}\n'
+)
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -479,6 +493,9 @@ def main() -> int:
         inlay_geometry = root / "lib" / "inlay_geometry.tdm"
         inlay_importing_file = root / "inlay_importing.tdm"
         inlay_extern_file = root / "inlay_extern.tdm"
+        inlay_declaration_file = root / "inlay_declaration.tdm"
+        inlay_unknown_file = root / "inlay_unknown.tdm"
+        inlay_non_function_file = root / "inlay_non_function.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -507,6 +524,9 @@ def main() -> int:
         inlay_geometry.write_text(INLAY_IMPORTED_SOURCE)
         inlay_importing_file.write_text(INLAY_IMPORTING_SOURCE)
         inlay_extern_file.write_text(INLAY_EXTERN_SOURCE)
+        inlay_declaration_file.write_text(INLAY_DECLARATION_SOURCE)
+        inlay_unknown_file.write_text(INLAY_UNKNOWN_SOURCE)
+        inlay_non_function_file.write_text(INLAY_NON_FUNCTION_SOURCE)
 
         client = Client(lsp)
         try:
@@ -1323,6 +1343,40 @@ def main() -> int:
                 errors.append(
                     "inlay hints on the extern function did not show the parameter "
                     f"name: {extern_hints}"
+                )
+
+            inlay_declaration_uri = inlay_declaration_file.as_uri()
+            open_document(
+                client, inlay_declaration_uri, INLAY_DECLARATION_SOURCE
+            )
+            declaration_hints = inlay_hints(
+                client, 48, inlay_declaration_uri, FULL_RANGE
+            ).get("result")
+            if declaration_hints != []:
+                errors.append(
+                    "inlay hints on a function declaration returned "
+                    f"{declaration_hints}"
+                )
+            inlay_unknown_uri = inlay_unknown_file.as_uri()
+            open_document(client, inlay_unknown_uri, INLAY_UNKNOWN_SOURCE)
+            unknown_hints = inlay_hints(
+                client, 49, inlay_unknown_uri, FULL_RANGE
+            ).get("result")
+            if unknown_hints != []:
+                errors.append(
+                    f"inlay hints on an unknown callee returned {unknown_hints}"
+                )
+            inlay_non_function_uri = inlay_non_function_file.as_uri()
+            open_document(
+                client, inlay_non_function_uri, INLAY_NON_FUNCTION_SOURCE
+            )
+            non_function_hints = inlay_hints(
+                client, 50, inlay_non_function_uri, FULL_RANGE
+            ).get("result")
+            if non_function_hints != []:
+                errors.append(
+                    "inlay hints on a non-function callee returned "
+                    f"{non_function_hints}"
                 )
         except TimeoutError as error:
             errors.append(str(error))
