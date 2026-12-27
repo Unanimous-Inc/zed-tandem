@@ -97,6 +97,14 @@ Diagnostics refresh when a file is opened and when it is saved. If the server
 cannot be found, downloaded or run, `zed: open log` shows the reason and the
 install hint.
 
+`tdm-lsp` also offers quick fixes. With the cursor on an `unused-binding`
+warning, the code action renames the binding to `_name`; the compiler's lint
+skips names that start with an underscore, so the warning clears without
+deleting the declaration. With the cursor on a missing-semicolon error
+(`Expected ';' after ...`), it inserts `;` at the end of the previous non-empty
+line. Run the **`editor: toggle code actions`** action (the default binding is
+`cmd-.` on macOS and `ctrl-.` on Linux) and pick the fix.
+
 ## Settings
 
 The extension honors Zed's `lsp.tdm-lsp` settings (`zed: open settings` opens
