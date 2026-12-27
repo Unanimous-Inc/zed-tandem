@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.13.0
+
+- `tdm-lsp` now answers references: run `editor: find all references`
+  (`alt-shift-f12` on macOS and Linux) with the cursor on a name to list its
+  declaration and every use — a local binding, a function parameter, a function
+  or a constant — in the current file and in the files that import it; a name
+  with no declaration returns nothing
+- `tdm-lsp` now answers `textDocument/documentSymbol` with the file's
+  functions, classes, interfaces, enums, type aliases, `extern` functions and
+  `let`/`const` bindings, each with its declaration range and the name's
+  selection range, and a function's parameters as children; Zed's outline and
+  breadcrumbs use the server's symbols when `document_symbols` is `"on"` (the
+  outline is `outline: toggle`, `cmd-shift-o` on macOS / `ctrl-shift-o` on
+  Linux; the outline panel is `outline panel: toggle focus`, `cmd-shift-b` /
+  `ctrl-shift-b`)
+- `scripts/lsp_smoke.py` checks `referencesProvider` and
+  `documentSymbolProvider`, references for a local binding, a function
+  parameter, an imported function and constant and an unknown name, and
+  document symbols with their kinds, ranges and parameter children (and for an
+  empty and a missing file); `scripts/check_manifest.py` checks the smoke test
+  exercises `textDocument/references` and `textDocument/documentSymbol` and the
+  README names references and document symbols
+- the provisioned server stays at tandem.nvim `b779968`, which already
+  advertises `referencesProvider` and `documentSymbolProvider`
+
 ## 0.12.0
 
 - `tdm-lsp` now answers hover and go-to-definition from the declarations in the
