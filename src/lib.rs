@@ -2,6 +2,8 @@ use zed_extension_api::{self as zed, LanguageServerId, Result, Worktree};
 
 const BINARY_NAME: &str = "tdm-lsp";
 const ENV_OVERRIDE: &str = "TANDEM_LSP";
+const COMPILER_NAME: &str = "tandem";
+const COMPILER_ENV: &str = "TANDEM_BIN";
 
 /// Tandem's language server is `tdm-lsp`, a small stdio server that asks the
 /// compiler for its diagnostics (`tandem check`, `tandem lint`) and its layout
@@ -20,13 +22,14 @@ impl zed::Extension for TandemExtension {
         _language_server_id: &LanguageServerId,
         worktree: &Worktree,
     ) -> Result<zed::Command> {
-        let env = worktree.shell_env();
-        let command = resolve_command(&env, |name| worktree.which(name))?;
+        let shell_env = worktree.shell_env();
+        let command = resolve_command(&shell_env, |name| worktree.which(name))?;
+        let env = server_env(&shell_env, |name| worktree.which(name));
 
         Ok(zed::Command {
             command,
             args: Vec::new(),
-            env: Default::default(),
+            env,
         })
     }
 }
@@ -43,6 +46,24 @@ fn resolve_command(
     }
 
     which(BINARY_NAME).ok_or_else(missing_server_message)
+}
+
+/// The environment handed to the server: the worktree's shell environment,
+/// which is where the user's PATH lives (Zed spawns language servers without
+/// it), plus `TANDEM_BIN` when `tandem` is on that PATH and the user has not
+/// set it. `tdm-lsp` shells out to `tandem check`, `tandem lint` and
+/// `tandem fmt`, so without this a GUI-launched Zed cannot find the compiler.
+fn server_env(
+    shell_env: &[(String, String)],
+    which: impl Fn(&str) -> Option<String>,
+) -> Vec<(String, String)> {
+    let mut env = shell_env.to_vec();
+    if env_value(&env, COMPILER_ENV).is_none() {
+        if let Some(compiler) = which(COMPILER_NAME) {
+            env.push((COMPILER_ENV.to_string(), compiler));
+        }
+    }
+    env
 }
 
 fn env_value<'a>(env: &'a [(String, String)], name: &str) -> Option<&'a str> {
@@ -112,6 +133,46 @@ mod tests {
             |_| None,
         );
         assert_eq!(found.as_deref(), Ok("/second"));
+    }
+
+    #[test]
+    fn server_env_passes_the_shell_environment_through() {
+        let shell = env(&[("PATH", "/usr/bin:/bin"), ("HOME", "/home/arti")]);
+        let result = server_env(&shell, |_| None);
+        assert_eq!(result, shell);
+    }
+
+    #[test]
+    fn server_env_sets_tandem_bin_when_the_compiler_is_on_path() {
+        let result = server_env(&env(&[("PATH", "/usr/bin")]), |name| {
+            assert_eq!(name, "tandem");
+            Some("/home/arti/.local/bin/tandem".to_string())
+        });
+        assert_eq!(
+            env_value(&result, "TANDEM_BIN"),
+            Some("/home/arti/.local/bin/tandem")
+        );
+    }
+
+    #[test]
+    fn server_env_keeps_a_user_tandem_bin() {
+        let result = server_env(&env(&[("TANDEM_BIN", "/opt/tandem")]), |_| {
+            Some("/usr/bin/tandem".to_string())
+        });
+        assert_eq!(env_value(&result, "TANDEM_BIN"), Some("/opt/tandem"));
+        assert_eq!(
+            result
+                .iter()
+                .filter(|(key, _)| key == "TANDEM_BIN")
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn server_env_leaves_tandem_bin_unset_without_a_compiler() {
+        let result = server_env(&env(&[("PATH", "/usr/bin")]), |_| None);
+        assert_eq!(env_value(&result, "TANDEM_BIN"), None);
     }
 }
 
