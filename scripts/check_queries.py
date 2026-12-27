@@ -19,6 +19,7 @@ import pathlib
 import re
 import sys
 import tempfile
+from typing import NamedTuple
 
 sys.dont_write_bytecode = True
 
@@ -75,22 +76,36 @@ REQUIRED_CAPTURE_TEXTS = {
 }
 
 CAPTURE_LINE = re.compile(
-    r"capture: (?:\d+ - )?([\w.]+), start: \(\d+, \d+\), end: \(\d+, \d+\)"
+    r"capture: (?:\d+ - )?([\w.]+), start: \((\d+), (\d+)\), end: \((\d+), (\d+)\)"
     r"(?:, text: `(.*)`)?$"
 )
 
 
-def captures(output: str) -> dict[str, set[str]]:
-    found: dict[str, set[str]] = {}
+class Capture(NamedTuple):
+    name: str
+    line: int
+    column: int
+    text: str | None
+
+
+def captures(output: str) -> list[Capture]:
+    found: list[Capture] = []
     for line in output.splitlines():
         match = CAPTURE_LINE.search(line.strip())
         if not match:
             continue
-        name, text = match.groups()
-        found.setdefault(name, set())
-        if text is not None:
-            found[name].add(text)
+        name, start_line, start_column, _end_line, _end_column, text = match.groups()
+        found.append(Capture(name, int(start_line), int(start_column), text))
     return found
+
+
+def capture_texts(found: list[Capture]) -> dict[str, set[str]]:
+    texts: dict[str, set[str]] = {}
+    for capture in found:
+        texts.setdefault(capture.name, set())
+        if capture.text is not None:
+            texts[capture.name].add(capture.text)
+    return texts
 
 
 def main() -> int:
@@ -136,15 +151,16 @@ def main() -> int:
                 )
                 continue
             found = captures(matched.stdout)
+            texts = capture_texts(found)
             for capture in REQUIRED_CAPTURES[name]:
-                if capture not in found:
+                if capture not in texts:
                     errors.append(
                         f"{query.relative_to(ROOT)} produced no {capture} capture on "
                         f"{SAMPLE.relative_to(ROOT)}"
                     )
-            for capture, texts in REQUIRED_CAPTURE_TEXTS.get(name, {}).items():
-                for text in texts:
-                    if text not in found.get(capture, set()):
+            for capture, required in REQUIRED_CAPTURE_TEXTS.get(name, {}).items():
+                for text in required:
+                    if text not in texts.get(capture, set()):
                         errors.append(
                             f"{query.relative_to(ROOT)} did not capture {text!r} as "
                             f"{capture} on {SAMPLE.relative_to(ROOT)}"
