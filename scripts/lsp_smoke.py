@@ -338,6 +338,9 @@ LINK_SEVERAL_SOURCE = (
 LINK_MISSING_SOURCE = 'import { x } from "./missing.tdm";\n'
 LINK_SHARED_SOURCE = 'import { area, perimeter } from "./lib/link_geometry.tdm";\n'
 LINK_NONE_SOURCE = 'fn main(): void {}\n'
+LINK_EXTENSIONLESS_SOURCE = 'import { area } from "./lib/link_geometry";\n'
+LINK_DIRECTORY_SOURCE = 'import { area } from "./lib/link_pkg";\n'
+LINK_INDEX_SOURCE = 'export fn area(r: number): number { return r * r; }\n'
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -734,6 +737,9 @@ def main() -> int:
         link_missing_file = root / "link_missing.tdm"
         link_shared_file = root / "link_shared.tdm"
         link_none_file = root / "link_none.tdm"
+        link_extensionless_file = root / "link_extensionless.tdm"
+        link_pkg = root / "lib" / "link_pkg" / "index.tdm"
+        link_directory_file = root / "link_directory.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -801,6 +807,10 @@ def main() -> int:
         link_missing_file.write_text(LINK_MISSING_SOURCE)
         link_shared_file.write_text(LINK_SHARED_SOURCE)
         link_none_file.write_text(LINK_NONE_SOURCE)
+        link_extensionless_file.write_text(LINK_EXTENSIONLESS_SOURCE)
+        link_pkg.parent.mkdir(parents=True, exist_ok=True)
+        link_pkg.write_text(LINK_INDEX_SOURCE)
+        link_directory_file.write_text(LINK_DIRECTORY_SOURCE)
 
         client = Client(lsp)
         try:
@@ -2444,6 +2454,55 @@ def main() -> int:
                 errors.append(
                     f"document links in a missing file returned {absent_links}"
                 )
+
+            link_extensionless_uri = link_extensionless_file.as_uri()
+            open_document(
+                client, link_extensionless_uri, LINK_EXTENSIONLESS_SOURCE
+            )
+            extensionless_links = document_links(
+                client, 84, link_extensionless_uri
+            ).get("result")
+            if (
+                not isinstance(extensionless_links, list)
+                or len(extensionless_links) != 1
+            ):
+                errors.append(
+                    "document links on an extensionless import returned "
+                    f"{extensionless_links}"
+                )
+            else:
+                link = extensionless_links[0]
+                if (
+                    link.get("range", {}).get("start") != {"line": 0, "character": 21}
+                    or link.get("range", {}).get("end") != {"line": 0, "character": 37}
+                    or link.get("target") != link_geometry.as_uri()
+                ):
+                    errors.append(
+                        "document links did not resolve an extensionless import to "
+                        f"the .tdm file: {link}"
+                    )
+
+            link_directory_uri = link_directory_file.as_uri()
+            open_document(client, link_directory_uri, LINK_DIRECTORY_SOURCE)
+            directory_links = document_links(
+                client, 85, link_directory_uri
+            ).get("result")
+            if not isinstance(directory_links, list) or len(directory_links) != 1:
+                errors.append(
+                    "document links on a directory import returned "
+                    f"{directory_links}"
+                )
+            else:
+                link = directory_links[0]
+                if (
+                    link.get("range", {}).get("start") != {"line": 0, "character": 21}
+                    or link.get("range", {}).get("end") != {"line": 0, "character": 32}
+                    or link.get("target") != link_pkg.as_uri()
+                ):
+                    errors.append(
+                        "document links did not resolve a directory import to its "
+                        f"index.tdm: {link}"
+                    )
         except TimeoutError as error:
             errors.append(str(error))
         finally:
