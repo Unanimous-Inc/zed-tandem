@@ -1,11 +1,22 @@
 #!/usr/bin/env python3
 """Smoke-test tdm-lsp over stdio, the way the extension launches it.
 
-The extension only finds the server and runs it with no arguments; everything
-else is the server's contract. This script speaks the same LSP handshake Zed
-does and checks the three answers the extension depends on: initialize
-advertises formatting, didOpen publishes a compiler error and a lint warning,
-and textDocument/formatting returns an edit with the canonical layout.
+The extension only finds the server, passes it the user's `lsp.tdm-lsp`
+settings and runs it; everything else is the server's contract. This script
+speaks the same LSP handshake Zed does and checks the answers the extension
+depends on:
+
+- initialize advertises formatting, with the `initializationOptions` the
+  extension forwards from `lsp.tdm-lsp.initialization_options`;
+- `workspace/didChangeConfiguration`, which Zed sends with the workspace
+  configuration the extension returns from `lsp.tdm-lsp.settings`, does not
+  disturb the server;
+- didOpen publishes a compiler error and a lint warning;
+- the format-on-save sequence Zed runs with `languages.Tandem.format_on_save`:
+  didOpen, didChange to the buffer text, didSave (which refreshes diagnostics)
+  and textDocument/formatting, which formats the buffer text Zed sends rather
+  than the copy on disk;
+- formatting an already-formatted buffer returns no edit.
 
 tdm-lsp is read from $TDM_LSP or PATH, and tandem from $TANDEM_BIN or PATH.
 """
@@ -33,6 +44,18 @@ FORMATTED = (
     '  }\n'
     '}\n'
 )
+SAVED_ON_DISK = 'fn main() {\nlet a:number=1;\n}\n'
+CHANGED_BUFFER = 'fn main() {\nlet b:number=2;\nif(b>0){println(b);}\n}\n'
+FORMATTED_CHANGED = (
+    'fn main() {\n'
+    '  let b: number = 2;\n'
+    '  if (b > 0) {\n'
+    '    println(b);\n'
+    '  }\n'
+    '}\n'
+)
+INITIALIZATION_OPTIONS = {"format_on_save": True}
+WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
 
 class Client:
@@ -101,6 +124,42 @@ class Client:
                 self.process.stdin.close()
 
 
+def open_document(client: Client, uri: str, text: str) -> list[dict]:
+    """Sends didOpen and returns the diagnostics the server publishes."""
+    client.send(
+        {
+            "method": "textDocument/didOpen",
+            "params": {
+                "textDocument": {
+                    "uri": uri,
+                    "languageId": "tandem",
+                    "version": 1,
+                    "text": text,
+                }
+            },
+        }
+    )
+    published = client.wait_for(
+        lambda m: m.get("method") == "textDocument/publishDiagnostics"
+        and m.get("params", {}).get("uri") == uri
+    )
+    return published["params"]["diagnostics"]
+
+
+def format_document(client: Client, request_id: int, uri: str) -> dict:
+    client.send(
+        {
+            "id": request_id,
+            "method": "textDocument/formatting",
+            "params": {
+                "textDocument": {"uri": uri},
+                "options": {"tabSize": 2, "insertSpaces": True},
+            },
+        }
+    )
+    return client.wait_for(lambda m: m.get("id") == request_id)
+
+
 def main() -> int:
     lsp = os.environ.get("TDM_LSP") or shutil.which("tdm-lsp")
     if not lsp:
@@ -115,8 +174,12 @@ def main() -> int:
         root = pathlib.Path(tmp)
         broken = root / "broken.tdm"
         unformatted = root / "unformatted.tdm"
+        saved = root / "save.tdm"
+        formatted = root / "formatted.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
+        saved.write_text(SAVED_ON_DISK)
+        formatted.write_text(FORMATTED)
 
         client = Client(lsp)
         try:
@@ -128,34 +191,27 @@ def main() -> int:
                         "processId": os.getpid(),
                         "rootUri": root.as_uri(),
                         "capabilities": {},
+                        "initializationOptions": INITIALIZATION_OPTIONS,
                     },
                 }
             )
             initialized = client.wait_for(lambda m: m.get("id") == 1)
             capabilities = initialized.get("result", {}).get("capabilities", {})
             if not capabilities.get("documentFormattingProvider"):
-                errors.append("initialize did not advertise documentFormattingProvider")
+                errors.append(
+                    "initialize did not advertise documentFormattingProvider with "
+                    "initializationOptions forwarded from lsp.tdm-lsp"
+                )
             client.send({"method": "initialized", "params": {}})
-
-            broken_uri = broken.as_uri()
             client.send(
                 {
-                    "method": "textDocument/didOpen",
-                    "params": {
-                        "textDocument": {
-                            "uri": broken_uri,
-                            "languageId": "tandem",
-                            "version": 1,
-                            "text": BROKEN,
-                        }
-                    },
+                    "method": "workspace/didChangeConfiguration",
+                    "params": {"settings": WORKSPACE_SETTINGS},
                 }
             )
-            published = client.wait_for(
-                lambda m: m.get("method") == "textDocument/publishDiagnostics"
-                and m.get("params", {}).get("uri") == broken_uri
-            )
-            diagnostics = published["params"]["diagnostics"]
+
+            broken_uri = broken.as_uri()
+            diagnostics = open_document(client, broken_uri, BROKEN)
             if not any(
                 diagnostic.get("severity") == 1 and "Expected ';'" in diagnostic.get("message", "")
                 for diagnostic in diagnostics
@@ -163,41 +219,58 @@ def main() -> int:
                 errors.append(f"broken.tdm did not publish the compiler error: {diagnostics}")
 
             unformatted_uri = unformatted.as_uri()
-            client.send(
-                {
-                    "method": "textDocument/didOpen",
-                    "params": {
-                        "textDocument": {
-                            "uri": unformatted_uri,
-                            "languageId": "tandem",
-                            "version": 1,
-                            "text": UNFORMATTED,
-                        }
-                    },
-                }
-            )
-            published = client.wait_for(
-                lambda m: m.get("method") == "textDocument/publishDiagnostics"
-                and m.get("params", {}).get("uri") == unformatted_uri
-            )
-            diagnostics = published["params"]["diagnostics"]
+            diagnostics = open_document(client, unformatted_uri, UNFORMATTED)
             if not any(diagnostic.get("severity") == 2 for diagnostic in diagnostics):
                 errors.append(f"unformatted.tdm did not publish the lint warning: {diagnostics}")
 
+            formatted_reply = format_document(client, 2, unformatted_uri)
+            edits = formatted_reply.get("result") or []
+            if not edits or edits[0].get("newText") != FORMATTED:
+                errors.append(f"formatting did not return the canonical layout: {edits}")
+
+            saved_uri = saved.as_uri()
+            open_document(client, saved_uri, SAVED_ON_DISK)
             client.send(
                 {
-                    "id": 2,
-                    "method": "textDocument/formatting",
+                    "method": "textDocument/didChange",
                     "params": {
-                        "textDocument": {"uri": unformatted_uri},
-                        "options": {"tabSize": 2, "insertSpaces": True},
+                        "textDocument": {"uri": saved_uri, "version": 2},
+                        "contentChanges": [{"text": CHANGED_BUFFER}],
                     },
                 }
             )
-            formatted = client.wait_for(lambda m: m.get("id") == 2)
-            edits = formatted.get("result") or []
-            if not edits or edits[0].get("newText") != FORMATTED:
-                errors.append(f"formatting did not return the canonical layout: {edits}")
+            client.send(
+                {
+                    "method": "textDocument/didSave",
+                    "params": {"textDocument": {"uri": saved_uri}},
+                }
+            )
+            saved_diagnostics = client.wait_for(
+                lambda m: m.get("method") == "textDocument/publishDiagnostics"
+                and m.get("params", {}).get("uri") == saved_uri
+            )["params"]["diagnostics"]
+            if not any(diagnostic.get("severity") == 2 for diagnostic in saved_diagnostics):
+                errors.append(
+                    "didSave did not refresh diagnostics for the file on disk: "
+                    f"{saved_diagnostics}"
+                )
+
+            formatted_reply = format_document(client, 4, saved_uri)
+            edits = formatted_reply.get("result") or []
+            if not edits or edits[0].get("newText") != FORMATTED_CHANGED:
+                errors.append(
+                    "formatting after didSave did not format the buffer text from didChange "
+                    f"(the disk copy is {SAVED_ON_DISK!r}): {edits}"
+                )
+
+            formatted_uri = formatted.as_uri()
+            open_document(client, formatted_uri, FORMATTED)
+            formatted_reply = format_document(client, 5, formatted_uri)
+            if formatted_reply.get("result") is not None:
+                errors.append(
+                    "formatting an already-formatted buffer returned an edit: "
+                    f"{formatted_reply.get('result')}"
+                )
         except TimeoutError as error:
             errors.append(str(error))
         finally:
