@@ -67,6 +67,13 @@ impl ServerSettings {
         self.binary_path.as_deref()
     }
 
+    /// The `binary.arguments` list, when the user set one. Zed replaces the
+    /// server command's arguments with this list, so the extension only needs
+    /// it to refuse the downloaded server, whose script path would be dropped.
+    pub fn arguments(&self) -> &[String] {
+        &self.arguments
+    }
+
     /// Builds the server command: the settings' arguments are appended after
     /// the base arguments (the script path for the downloaded server) and
     /// their environment overrides the shell environment.
@@ -128,6 +135,13 @@ mod tests {
         let settings =
             ServerSettings::from_json(r#"{"binary": {"arguments": ["--stdio", "--verbose"]}}"#);
         assert_eq!(settings.arguments, vec!["--stdio", "--verbose"]);
+    }
+
+    #[test]
+    fn arguments_accessor_returns_the_settings_list() {
+        let settings =
+            ServerSettings::from_json(r#"{"binary": {"arguments": ["--stdio", "--verbose"]}}"#);
+        assert_eq!(settings.arguments(), ["--stdio", "--verbose"]);
     }
 
     #[test]
