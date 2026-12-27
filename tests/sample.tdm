@@ -98,7 +98,7 @@ fn sumFirstAndThird([a, , c]: f64[]): f64 {
   return a + c;
 }
 
-fn take({ x }?: any): f64 {
+fn take({ x }: any = {}): f64 {
   return x;
 }
 
