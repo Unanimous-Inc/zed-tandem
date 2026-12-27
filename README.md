@@ -194,7 +194,7 @@ the gates.
 | `languages/tdm/outline.scm` | the outline panel and symbol search, including `extern` declarations |
 | `snippets/tandem.json` | the Tandem snippets Zed offers in completions |
 | `scripts/check.sh` | runs every gate below |
-| `scripts/check_manifest.py` | manifest, lockfile, language config, snippets registration and README checks |
+| `scripts/check_manifest.py` | manifest, lockfile, language config, snippets registration, workflow pins and README checks |
 | `scripts/check_queries.py` | compiles every query against the pinned grammar and checks the captures on the sample |
 | `scripts/check_snippets.py` | validates the snippets file and parses every snippet body with the pinned grammar |
 | `scripts/grammar.py` | checks out and builds the pinned grammar for the query and snippet checks |
