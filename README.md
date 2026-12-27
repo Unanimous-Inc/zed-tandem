@@ -189,6 +189,17 @@ current file only: a local binding, a function parameter, a function and its
 call, a named import and an alias. An unknown name and a namespace import
 return nothing.
 
+`tdm-lsp` also answers `textDocument/completion` with the declarations in
+scope — top-level declarations and the enclosing function's parameters and
+locals — imported bindings and Tandem keywords. Each item carries its
+completion kind and a detail line with the declaration signature, the import
+source or `keyword`; a scoped declaration wins when a name collides with a
+top-level one, and items are filtered by the identifier prefix before the
+cursor. A missing file returns nothing. Zed shows completions as you type
+(`show_completions_on_input` is `true` by default); run the **`editor: show
+completions`** action (`ctrl-space` on macOS and Linux) to open the menu
+yourself.
+
 ## Settings
 
 The extension honors Zed's `lsp.tdm-lsp` settings (`zed: open settings` opens
