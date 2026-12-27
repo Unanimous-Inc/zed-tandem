@@ -5,8 +5,9 @@ Every claim the README makes about the tree is checked here: the docs status
 names the grammar commit extension.toml pins and the tandem.nvim commit
 src/lib.rs pins for provisioning, the file table lists every file the extension
 ships, the CI workflow runs scripts/check.sh on push and pull_request with the
-same pins, the CHANGELOG's newest entry names the manifest version, and the
-stale grammar-only wording is gone.
+same pins, the CHANGELOG's newest entry names the manifest version, the
+lsp.tdm-lsp settings contract is implemented and documented, the smoke test
+walks the format-on-save sequence, and the stale grammar-only wording is gone.
 """
 
 from __future__ import annotations
@@ -172,6 +173,46 @@ def main() -> int:
         "snippets/tandem.json",
     ):
         check(name in readme, f"README does not mention {name}")
+
+    settings_source = (ROOT / "src/settings.rs").read_text()
+    check(
+        'pub const SERVER_NAME: &str = "tdm-lsp";' in settings_source,
+        "src/settings.rs must name the tdm-lsp language server id",
+    )
+    check(
+        "LspSettings::for_worktree(SERVER_NAME, worktree)" in settings_source,
+        "src/settings.rs must read lsp.tdm-lsp through LspSettings::for_worktree",
+    )
+    for method in (
+        "fn language_server_initialization_options",
+        "fn language_server_workspace_configuration",
+    ):
+        check(
+            method in source,
+            f"src/lib.rs must implement {method} to forward lsp.tdm-lsp settings",
+        )
+    for phrase in (
+        "lsp.tdm-lsp",
+        "binary.path",
+        "binary.arguments",
+        "binary.env",
+        "initialization_options",
+        "languages.Tandem.format_on_save",
+        "format-on-save",
+    ):
+        check(phrase in readme, f"README does not mention {phrase}")
+
+    smoke = (ROOT / "scripts/lsp_smoke.py").read_text()
+    for method in (
+        "initializationOptions",
+        "workspace/didChangeConfiguration",
+        "textDocument/didSave",
+        "textDocument/formatting",
+    ):
+        check(
+            method in smoke,
+            f"scripts/lsp_smoke.py does not exercise {method}",
+        )
 
     table = re.findall(r"^\| `([^`]+)` \|", readme, re.M)
     check(len(table) > 0, "README has no file table")
