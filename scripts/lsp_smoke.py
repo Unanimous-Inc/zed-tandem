@@ -51,7 +51,14 @@ depends on:
   cursor as a write and each use as a read — a local binding, a function
   parameter, a function and its call, a named import and an alias — in the
   current file only, and returns nothing for an unknown name or a namespace
-  import.
+  import;
+- textDocument/completion returns the declarations in scope — top-level
+  declarations and the enclosing function's parameters and locals — imported
+  bindings and Tandem keywords, each with its completion kind and a detail
+  line (the declaration signature, the import source or `keyword`); a scoped
+  declaration wins on a name collision, items are filtered by the identifier
+  prefix before the cursor, a missing file returns nothing and an unmatched
+  prefix returns an empty list.
 
 tdm-lsp is read from $TDM_LSP or PATH, and tandem from $TANDEM_BIN or PATH.
 """
@@ -312,6 +319,7 @@ COMPLETION_NAMESPACE_SOURCE = (
     'println(geo);\n'
 )
 COMPLETION_EXTERN_SOURCE = 'extern fn puts(s: string);\n'
+COMPLETION_NO_MATCH_SOURCE = 'const value = 1; // zz\n'
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -689,6 +697,7 @@ def main() -> int:
         completion_collision_file = root / "completion_collision.tdm"
         completion_namespace_file = root / "completion_namespace.tdm"
         completion_extern_file = root / "completion_extern.tdm"
+        completion_no_match_file = root / "completion_no_match.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -748,6 +757,7 @@ def main() -> int:
         completion_collision_file.write_text(COMPLETION_COLLISION_SOURCE)
         completion_namespace_file.write_text(COMPLETION_NAMESPACE_SOURCE)
         completion_extern_file.write_text(COMPLETION_EXTERN_SOURCE)
+        completion_no_match_file.write_text(COMPLETION_NO_MATCH_SOURCE)
 
         client = Client(lsp)
         try:
@@ -2266,6 +2276,31 @@ def main() -> int:
                         "completion did not offer the extern function with its "
                         f"signature: {puts_item}"
                     )
+
+            completion_missing_uri = (root / "completion_missing.tdm").as_uri()
+            missing_completion = completion(
+                client, 76, completion_missing_uri, 0, 0
+            ).get("result")
+            if missing_completion is not None:
+                errors.append(
+                    f"completion in a missing file returned {missing_completion}"
+                )
+
+            completion_no_match_uri = completion_no_match_file.as_uri()
+            open_document(
+                client, completion_no_match_uri, COMPLETION_NO_MATCH_SOURCE
+            )
+            no_match_completion = completion(
+                client, 77, completion_no_match_uri, 0, 22
+            ).get("result")
+            if (
+                not isinstance(no_match_completion, dict)
+                or no_match_completion.get("items") != []
+            ):
+                errors.append(
+                    "completion with no matching prefix did not return an empty "
+                    f"list: {no_match_completion}"
+                )
         except TimeoutError as error:
             errors.append(str(error))
         finally:
