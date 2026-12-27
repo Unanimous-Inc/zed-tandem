@@ -62,6 +62,14 @@ UNUSED_BINDING = 'const unused = 1;\nprintln(2);\n'
 FIXED_UNUSED_BINDING = 'const _unused = 1;\nprintln(2);\n'
 MISSING_SEMICOLON = 'let x: number = 1\nprintln(x);\n'
 FIXED_MISSING_SEMICOLON = 'let x: number = 1;\nprintln(x);\n'
+HOVER_SOURCE = (
+    'fn add(a: number, b: number): number {\n'
+    '  const total = a + b;\n'
+    '  return total;\n'
+    '}\n'
+    'const value = add(1, 2);\n'
+    'println(missing);\n'
+)
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -192,6 +200,20 @@ def code_actions(
     return client.wait_for(lambda m: m.get("id") == request_id)
 
 
+def hover(client: Client, request_id: int, uri: str, line: int, character: int) -> dict:
+    client.send(
+        {
+            "id": request_id,
+            "method": "textDocument/hover",
+            "params": {
+                "textDocument": {"uri": uri},
+                "position": {"line": line, "character": character},
+            },
+        }
+    )
+    return client.wait_for(lambda m: m.get("id") == request_id)
+
+
 def apply_edit(text: str, edit: dict) -> str:
     lines = text.split("\n")
     start = edit["range"]["start"]
@@ -219,12 +241,14 @@ def main() -> int:
         formatted = root / "formatted.tdm"
         unused = root / "unused.tdm"
         semicolon = root / "semicolon.tdm"
+        hover_file = root / "hover.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
         formatted.write_text(FORMATTED)
         unused.write_text(UNUSED_BINDING)
         semicolon.write_text(MISSING_SEMICOLON)
+        hover_file.write_text(HOVER_SOURCE)
 
         client = Client(lsp)
         try:
@@ -460,6 +484,22 @@ def main() -> int:
                                 "diagnostics remained after the semicolon fix: "
                                 f"{cleared['params']['diagnostics']}"
                             )
+
+            hover_uri = hover_file.as_uri()
+            open_document(client, hover_uri, HOVER_SOURCE)
+            call_hover = hover(client, 9, hover_uri, 4, 15).get("result")
+            if not call_hover or "fn add(a: number, b: number): number" not in call_hover.get(
+                "contents", {}
+            ).get("value", ""):
+                errors.append(f"hover on the call did not show the signature: {call_hover}")
+            parameter_hover = hover(client, 10, hover_uri, 1, 16).get("result")
+            if not parameter_hover or "a: number" not in parameter_hover.get("contents", {}).get(
+                "value", ""
+            ):
+                errors.append(f"hover on the parameter did not show its type: {parameter_hover}")
+            unknown_hover = hover(client, 11, hover_uri, 5, 9).get("result")
+            if unknown_hover is not None:
+                errors.append(f"hover on an unknown name returned {unknown_hover}")
         except TimeoutError as error:
             errors.append(str(error))
         finally:
