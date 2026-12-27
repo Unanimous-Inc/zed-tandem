@@ -151,6 +151,15 @@ def main() -> int:
             tandem_nvim_rev[:7] in readme,
             f"README does not name the pinned tandem.nvim commit {tandem_nvim_rev[:7]}",
         )
+    digest_pin = re.search(r'const TANDEM_NVIM_SHA256: &str = "([0-9a-f]{64})";', source)
+    check(
+        digest_pin is not None,
+        "src/lib.rs must pin TANDEM_NVIM_SHA256 to a 64-character sha256",
+    )
+    check(
+        "sha256" in readme,
+        "README does not mention the sha256 check on the downloaded server",
+    )
     for phrase in STALE_PHRASES:
         check(phrase not in readme, f"README still says {phrase!r}")
 
