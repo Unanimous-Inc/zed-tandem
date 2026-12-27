@@ -8,8 +8,9 @@ depends on:
 
 - initialize advertises formatting, the quickfix code actions, hover,
   definition, references, document symbols, signature help, inlay hints, rename,
-  document highlights and completion, with the `initializationOptions` the
-  extension forwards from `lsp.tdm-lsp.initialization_options`;
+  document highlights, completion and document links, with the
+  `initializationOptions` the extension forwards from
+  `lsp.tdm-lsp.initialization_options`;
 - `workspace/didChangeConfiguration`, which Zed sends with the workspace
   configuration the extension returns from `lsp.tdm-lsp.settings`, does not
   disturb the server;
@@ -58,7 +59,13 @@ depends on:
   line (the declaration signature, the import source or `keyword`); a scoped
   declaration wins on a name collision, items are filtered by the identifier
   prefix before the cursor, a missing file returns nothing and an unmatched
-  prefix returns an empty list.
+  prefix returns an empty list;
+- textDocument/documentLink links each import source string to the imported
+  file — resolving a missing `.tdm` extension and a directory `index.tdm` —
+  with one link shared by several names imported from the same statement; an
+  import whose target cannot be found keeps its range and tooltip without a
+  target, a file with no imports returns an empty list and a missing file
+  returns nothing.
 
 tdm-lsp is read from $TDM_LSP or PATH, and tandem from $TANDEM_BIN or PATH.
 """
@@ -320,6 +327,27 @@ COMPLETION_NAMESPACE_SOURCE = (
 )
 COMPLETION_EXTERN_SOURCE = 'extern fn puts(s: string);\n'
 COMPLETION_NO_MATCH_SOURCE = 'const value = 1; // zz\n'
+LINK_SOURCE = (
+    'import { area } from "./lib/link_geometry.tdm";\n'
+    'println(area(2));\n'
+)
+LINK_IMPORTED_SOURCE = (
+    'export fn area(r: number): number { return r * r; }\n'
+    'export fn perimeter(r: number): number { return r * 2; }\n'
+)
+LINK_DEFAULT_SOURCE = 'export default fn version(): string { return "1"; }\n'
+LINK_SEVERAL_SOURCE = (
+    'import { area } from "./lib/link_geometry.tdm";\n'
+    'import version from "./lib/link_version.tdm";\n'
+    'import * as geo from "./lib/link_geometry.tdm";\n'
+)
+LINK_MISSING_SOURCE = 'import { x } from "./missing.tdm";\n'
+LINK_SHARED_SOURCE = 'import { area, perimeter } from "./lib/link_geometry.tdm";\n'
+LINK_NONE_SOURCE = 'fn main(): void {}\n'
+LINK_EXTENSIONLESS_SOURCE = 'import { area } from "./lib/link_geometry";\n'
+LINK_DIRECTORY_SOURCE = 'import { area } from "./lib/link_pkg";\n'
+LINK_INDEX_SOURCE = 'export fn area(r: number): number { return r * r; }\n'
+LINK_SINGLE_SOURCE = "import { area } from './lib/link_geometry.tdm';\n"
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -611,6 +639,17 @@ def completion(
     return client.wait_for(lambda m: m.get("id") == request_id)
 
 
+def document_links(client: Client, request_id: int, uri: str) -> dict:
+    client.send(
+        {
+            "id": request_id,
+            "method": "textDocument/documentLink",
+            "params": {"textDocument": {"uri": uri}},
+        }
+    )
+    return client.wait_for(lambda m: m.get("id") == request_id)
+
+
 def completion_item(items: list[dict], label: str) -> dict | None:
     for item in items or []:
         if item.get("label") == label:
@@ -698,6 +737,17 @@ def main() -> int:
         completion_namespace_file = root / "completion_namespace.tdm"
         completion_extern_file = root / "completion_extern.tdm"
         completion_no_match_file = root / "completion_no_match.tdm"
+        link_file = root / "link.tdm"
+        link_geometry = root / "lib" / "link_geometry.tdm"
+        link_version = root / "lib" / "link_version.tdm"
+        link_several_file = root / "link_several.tdm"
+        link_missing_file = root / "link_missing.tdm"
+        link_shared_file = root / "link_shared.tdm"
+        link_none_file = root / "link_none.tdm"
+        link_extensionless_file = root / "link_extensionless.tdm"
+        link_pkg = root / "lib" / "link_pkg" / "index.tdm"
+        link_directory_file = root / "link_directory.tdm"
+        link_single_file = root / "link_single.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -758,6 +808,18 @@ def main() -> int:
         completion_namespace_file.write_text(COMPLETION_NAMESPACE_SOURCE)
         completion_extern_file.write_text(COMPLETION_EXTERN_SOURCE)
         completion_no_match_file.write_text(COMPLETION_NO_MATCH_SOURCE)
+        link_file.write_text(LINK_SOURCE)
+        link_geometry.write_text(LINK_IMPORTED_SOURCE)
+        link_version.write_text(LINK_DEFAULT_SOURCE)
+        link_several_file.write_text(LINK_SEVERAL_SOURCE)
+        link_missing_file.write_text(LINK_MISSING_SOURCE)
+        link_shared_file.write_text(LINK_SHARED_SOURCE)
+        link_none_file.write_text(LINK_NONE_SOURCE)
+        link_extensionless_file.write_text(LINK_EXTENSIONLESS_SOURCE)
+        link_pkg.parent.mkdir(parents=True, exist_ok=True)
+        link_pkg.write_text(LINK_INDEX_SOURCE)
+        link_directory_file.write_text(LINK_DIRECTORY_SOURCE)
+        link_single_file.write_text(LINK_SINGLE_SOURCE)
 
         client = Client(lsp)
         try:
@@ -831,6 +893,16 @@ def main() -> int:
                 )
             if not capabilities.get("completionProvider"):
                 errors.append("initialize did not advertise completionProvider")
+            document_link_provider = capabilities.get("documentLinkProvider")
+            if not document_link_provider:
+                errors.append("initialize did not advertise documentLinkProvider")
+            elif isinstance(document_link_provider, dict) and document_link_provider.get(
+                "resolveProvider"
+            ):
+                errors.append(
+                    "documentLinkProvider advertises resolveProvider, which the "
+                    f"server does not answer: {document_link_provider}"
+                )
             client.send({"method": "initialized", "params": {}})
             client.send(
                 {
@@ -2301,6 +2373,165 @@ def main() -> int:
                     "completion with no matching prefix did not return an empty "
                     f"list: {no_match_completion}"
                 )
+
+            link_uri = link_file.as_uri()
+            open_document(client, link_uri, LINK_SOURCE)
+            named_links = document_links(client, 78, link_uri).get("result")
+            if not isinstance(named_links, list) or len(named_links) != 1:
+                errors.append(
+                    f"document links on a named import returned {named_links}"
+                )
+            else:
+                link = named_links[0]
+                if (
+                    link.get("range", {}).get("start") != {"line": 0, "character": 21}
+                    or link.get("range", {}).get("end") != {"line": 0, "character": 46}
+                    or link.get("target") != link_geometry.as_uri()
+                    or "./lib/link_geometry.tdm" not in link.get("tooltip", "")
+                ):
+                    errors.append(
+                        "document links on a named import did not link the source "
+                        f"string to the imported file: {link}"
+                    )
+
+            link_several_uri = link_several_file.as_uri()
+            open_document(client, link_several_uri, LINK_SEVERAL_SOURCE)
+            several_links = document_links(client, 79, link_several_uri).get("result")
+            expected_several = [
+                (0, 21, 46, link_geometry.as_uri()),
+                (1, 20, 44, link_version.as_uri()),
+                (2, 21, 46, link_geometry.as_uri()),
+            ]
+            if not isinstance(several_links, list) or [
+                (
+                    link.get("range", {}).get("start", {}).get("line"),
+                    link.get("range", {}).get("start", {}).get("character"),
+                    link.get("range", {}).get("end", {}).get("character"),
+                    link.get("target"),
+                )
+                for link in several_links
+            ] != expected_several:
+                errors.append(
+                    "document links did not link every import statement in order: "
+                    f"{several_links}"
+                )
+
+            link_missing_uri = link_missing_file.as_uri()
+            open_document(client, link_missing_uri, LINK_MISSING_SOURCE)
+            missing_links = document_links(client, 80, link_missing_uri).get("result")
+            if not isinstance(missing_links, list) or len(missing_links) != 1:
+                errors.append(
+                    f"document links on a missing import returned {missing_links}"
+                )
+            else:
+                link = missing_links[0]
+                if (
+                    link.get("range", {}).get("start") != {"line": 0, "character": 18}
+                    or link.get("range", {}).get("end") != {"line": 0, "character": 33}
+                    or "target" in link
+                    or "./missing.tdm" not in link.get("tooltip", "")
+                ):
+                    errors.append(
+                        "document links on a missing import did not keep the range "
+                        f"and tooltip without a target: {link}"
+                    )
+
+            link_shared_uri = link_shared_file.as_uri()
+            open_document(client, link_shared_uri, LINK_SHARED_SOURCE)
+            shared_links = document_links(client, 81, link_shared_uri).get("result")
+            if not isinstance(shared_links, list) or len(shared_links) != 1:
+                errors.append(
+                    "document links did not share one link for several names "
+                    f"imported from one statement: {shared_links}"
+                )
+            elif shared_links[0].get("target") != link_geometry.as_uri():
+                errors.append(
+                    "the shared document link did not target the imported file: "
+                    f"{shared_links[0]}"
+                )
+
+            link_none_uri = link_none_file.as_uri()
+            open_document(client, link_none_uri, LINK_NONE_SOURCE)
+            none_links = document_links(client, 82, link_none_uri).get("result")
+            if none_links != []:
+                errors.append(
+                    f"document links in a file with no imports returned {none_links}"
+                )
+            link_absent_uri = (root / "link_absent.tdm").as_uri()
+            absent_links = document_links(client, 83, link_absent_uri).get("result")
+            if absent_links is not None:
+                errors.append(
+                    f"document links in a missing file returned {absent_links}"
+                )
+
+            link_extensionless_uri = link_extensionless_file.as_uri()
+            open_document(
+                client, link_extensionless_uri, LINK_EXTENSIONLESS_SOURCE
+            )
+            extensionless_links = document_links(
+                client, 84, link_extensionless_uri
+            ).get("result")
+            if (
+                not isinstance(extensionless_links, list)
+                or len(extensionless_links) != 1
+            ):
+                errors.append(
+                    "document links on an extensionless import returned "
+                    f"{extensionless_links}"
+                )
+            else:
+                link = extensionless_links[0]
+                if (
+                    link.get("range", {}).get("start") != {"line": 0, "character": 21}
+                    or link.get("range", {}).get("end") != {"line": 0, "character": 42}
+                    or link.get("target") != link_geometry.as_uri()
+                ):
+                    errors.append(
+                        "document links did not resolve an extensionless import to "
+                        f"the .tdm file: {link}"
+                    )
+
+            link_directory_uri = link_directory_file.as_uri()
+            open_document(client, link_directory_uri, LINK_DIRECTORY_SOURCE)
+            directory_links = document_links(
+                client, 85, link_directory_uri
+            ).get("result")
+            if not isinstance(directory_links, list) or len(directory_links) != 1:
+                errors.append(
+                    "document links on a directory import returned "
+                    f"{directory_links}"
+                )
+            else:
+                link = directory_links[0]
+                if (
+                    link.get("range", {}).get("start") != {"line": 0, "character": 21}
+                    or link.get("range", {}).get("end") != {"line": 0, "character": 37}
+                    or link.get("target") != link_pkg.as_uri()
+                ):
+                    errors.append(
+                        "document links did not resolve a directory import to its "
+                        f"index.tdm: {link}"
+                    )
+
+            link_single_uri = link_single_file.as_uri()
+            open_document(client, link_single_uri, LINK_SINGLE_SOURCE)
+            single_links = document_links(client, 86, link_single_uri).get("result")
+            if not isinstance(single_links, list) or len(single_links) != 1:
+                errors.append(
+                    "document links on a single-quoted import returned "
+                    f"{single_links}"
+                )
+            else:
+                link = single_links[0]
+                if (
+                    link.get("range", {}).get("start") != {"line": 0, "character": 21}
+                    or link.get("range", {}).get("end") != {"line": 0, "character": 46}
+                    or link.get("target") != link_geometry.as_uri()
+                ):
+                    errors.append(
+                        "document links did not link a single-quoted import: "
+                        f"{link}"
+                    )
         except TimeoutError as error:
             errors.append(str(error))
         finally:

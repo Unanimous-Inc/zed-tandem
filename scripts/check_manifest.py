@@ -511,6 +511,30 @@ def main() -> int:
             "filtered by the identifier prefix",
             "README must say completion items are filtered by the prefix before the cursor",
         ),
+        (
+            "document links",
+            "README must mention document links",
+        ),
+        (
+            "textDocument/documentLink",
+            "README must name textDocument/documentLink",
+        ),
+        (
+            "lsp_document_links",
+            "README must name the lsp_document_links setting",
+        ),
+        (
+            "cmd-click",
+            "README must say how to open a document link in Zed",
+        ),
+        (
+            "index.tdm",
+            "README must say a directory import resolves to index.tdm",
+        ),
+        (
+            "without a target",
+            "README must say an unresolved import keeps its range without a target",
+        ),
     ):
         check(phrase in readme_flat, why)
 
@@ -538,6 +562,7 @@ def main() -> int:
         "textDocument/rename",
         "textDocument/documentHighlight",
         "textDocument/completion",
+        "textDocument/documentLink",
         "hoverProvider",
         "definitionProvider",
         "referencesProvider",
@@ -547,6 +572,7 @@ def main() -> int:
         "renameProvider",
         "documentHighlightProvider",
         "completionProvider",
+        "documentLinkProvider",
     ):
         check(
             f'"{method}"' in smoke,

@@ -98,6 +98,7 @@ def run_query(grammar: Grammar, query: pathlib.Path, *paths: pathlib.Path):
         capture_output=True,
         text=True,
         check=False,
+        stdin=subprocess.DEVNULL,
     )
 
 
