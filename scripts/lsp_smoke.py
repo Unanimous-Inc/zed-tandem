@@ -675,6 +675,63 @@ def main() -> int:
                     "definition on the default import did not reach its file: "
                     f"{version_definition}"
                 )
+
+            area_references = references(client, 24, importing_uri, 2, 9).get("result")
+            if (
+                not area_references
+                or len(area_references) != 3
+                or area_references[0].get("uri") != importing_uri
+                or area_references[0].get("range", {}).get("start")
+                != {"line": 1, "character": 9}
+                or area_references[1].get("uri") != importing_uri
+                or area_references[1].get("range", {}).get("start")
+                != {"line": 2, "character": 8}
+                or area_references[2].get("uri") != geometry_uri
+                or area_references[2].get("range", {}).get("start")
+                != {"line": 1, "character": 10}
+            ):
+                errors.append(
+                    "references on the imported function did not return the import, the use "
+                    f"and the declaration: {area_references}"
+                )
+            area_uses = references(
+                client, 25, importing_uri, 2, 9, include_declaration=False
+            ).get("result")
+            if (
+                not area_uses
+                or len(area_uses) != 2
+                or area_uses[0].get("uri") != importing_uri
+                or area_uses[0].get("range", {}).get("start")
+                != {"line": 1, "character": 9}
+                or area_uses[1].get("uri") != importing_uri
+                or area_uses[1].get("range", {}).get("start")
+                != {"line": 2, "character": 8}
+            ):
+                errors.append(
+                    "references on the imported function without the declaration did not "
+                    f"return the import and the use: {area_uses}"
+                )
+            pi_references = references(client, 26, importing_uri, 2, 18).get("result")
+            if (
+                not pi_references
+                or len(pi_references) != 4
+                or pi_references[0].get("uri") != importing_uri
+                or pi_references[0].get("range", {}).get("start")
+                != {"line": 1, "character": 15}
+                or pi_references[1].get("uri") != importing_uri
+                or pi_references[1].get("range", {}).get("start")
+                != {"line": 2, "character": 18}
+                or pi_references[2].get("uri") != geometry_uri
+                or pi_references[2].get("range", {}).get("start")
+                != {"line": 0, "character": 13}
+                or pi_references[3].get("uri") != geometry_uri
+                or pi_references[3].get("range", {}).get("start")
+                != {"line": 1, "character": 43}
+            ):
+                errors.append(
+                    "references on the imported constant did not return the import, the use, "
+                    f"the declaration and the imported use: {pi_references}"
+                )
         except TimeoutError as error:
             errors.append(str(error))
         finally:
