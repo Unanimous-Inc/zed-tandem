@@ -12,7 +12,7 @@ extension. The language is Tandem,
 
 **Docs status:** documents the extension against Tandem 4.13.0 and
 tandem-treesitter at `04ae09a` (the commit `extension.toml` pins), checked at
-`a85c9b5`.
+`5b24c4b`.
 
 ## Install
 
@@ -135,12 +135,14 @@ Substitute your own user name for `YOU`; `~` is not expanded in that field.
 | `languages/tdm/indents.scm` | syntax-aware indentation |
 | `languages/tdm/folds.scm` | fold ranges |
 | `languages/tdm/outline.scm` | the outline panel and symbol search |
-| `languages/tdm/injections.scm` | empty: Tandem embeds no other language |
 | `scripts/check.sh` | runs every gate below |
 | `scripts/check_manifest.py` | manifest, lockfile, language config and README checks |
 | `scripts/check_queries.py` | compiles every query against the pinned grammar |
 | `scripts/lsp_smoke.py` | speaks LSP to `tdm-lsp` over stdio |
 | `tests/sample.tdm` | the sample the query checks run against |
+
+There is no `injections.scm`: Tandem embeds no other language, and Zed requires
+a `@content` capture in an injections query, so an empty one only logs an error.
 
 The highlight captures are Zed's own set, which is narrower than Neovim's: where
 a pattern could be more precise it carries two captures, and Zed falls back from
