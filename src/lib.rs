@@ -14,12 +14,12 @@ const NODE_NAME: &str = "node";
 /// extension downloads when no `tdm-lsp` is on PATH. Pinned to a commit so the
 /// server cannot change under an installed extension; bump it together with
 /// the README.
-const TANDEM_NVIM_REV: &str = "c352684e85e04db74c2caebb84c4c7dc1744bf1a";
+const TANDEM_NVIM_REV: &str = "5bf5ceaf9ecb8c83a4231574647d27a75d890853";
 
 /// The SHA-256 of `bin/tdm-lsp.mjs` at the pinned tandem.nvim commit. The
 /// extension refuses a download that does not match it, so a changed or
 /// truncated file cannot run as the server.
-const TANDEM_NVIM_SHA256: &str = "60ff4a614ae4d611bc677e77f0a76e1a04b142b3ec7b687acda7172dacb0c565";
+const TANDEM_NVIM_SHA256: &str = "3a4072fe7b8a701bf914b8c7b9c59cb8a1344535e097f40659a5f81536686c72";
 
 /// The Tandem compiler release the extension's grammar, queries and pinned
 /// `tdm-lsp` are documented against. The provisioned server parses `tandem

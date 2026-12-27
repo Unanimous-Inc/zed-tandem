@@ -471,6 +471,22 @@ def main() -> int:
             "alias or a default import",
             "README must say an alias or a default import changes only the current file",
         ),
+        (
+            "document highlights",
+            "README must mention document highlights",
+        ),
+        (
+            "textDocument/documentHighlight",
+            "README must name textDocument/documentHighlight",
+        ),
+        (
+            "lsp_highlight_debounce",
+            "README must name the lsp_highlight_debounce setting",
+        ),
+        (
+            "as a write and each use as a read",
+            "README must say the declaration is a write and each use a read",
+        ),
     ):
         check(phrase in readme_flat, why)
 
@@ -496,6 +512,7 @@ def main() -> int:
         "textDocument/inlayHint",
         "textDocument/prepareRename",
         "textDocument/rename",
+        "textDocument/documentHighlight",
         "hoverProvider",
         "definitionProvider",
         "referencesProvider",
@@ -503,6 +520,7 @@ def main() -> int:
         "signatureHelpProvider",
         "inlayHintProvider",
         "renameProvider",
+        "documentHighlightProvider",
     ):
         check(
             f'"{method}"' in smoke,

@@ -3,7 +3,7 @@
 Tandem (`.tdm`) support for [Zed](https://zed.dev): syntax highlighting,
 brackets, folds, indentation, an outline, snippets, diagnostics, quick fixes,
 hover, go-to-definition, references, document symbols, signature help, inlay
-hints, rename and formatting through `tdm-lsp`.
+hints, rename, document highlights and formatting through `tdm-lsp`.
 
 The tree-sitter grammar lives in
 [Unanimous-Inc/tandem-treesitter](https://github.com/Unanimous-Inc/tandem-treesitter)
@@ -13,8 +13,8 @@ extension. The language is Tandem,
 
 **Docs status:** documents the extension against Tandem 4.13.0,
 tandem-treesitter at `6f6f509` (the commit `extension.toml` pins) and
-tandem.nvim at `c352684` (the commit `src/lib.rs` pins for provisioning),
-checked at `7ddfca9`.
+tandem.nvim at `5bf5cea` (the commit `src/lib.rs` pins for provisioning),
+checked at `a9027fb`.
 
 ## Install
 
@@ -59,13 +59,13 @@ The extension finds the server in this order:
 1. `TANDEM_LSP`, when it names a path.
 2. `tdm-lsp` on the worktree's `PATH`.
 3. Otherwise it downloads `bin/tdm-lsp.mjs` from tandem.nvim at the commit
-   `src/lib.rs` pins (`c352684`) into its working directory, once per pinned
+   `src/lib.rs` pins (`5bf5cea`) into its working directory, once per pinned
    commit, checks it against the pinned sha256, and runs it with Zed's Node (or
    `node` on `PATH`). The first start needs network access; a download that
    does not match the digest is refused and removed, and the log names both
    digests.
 
-The provisioned `tdm-lsp` is pinned to tandem.nvim `c352684`, which was written
+The provisioned `tdm-lsp` is pinned to tandem.nvim `5bf5cea`, which was written
 for Tandem 4.13.0. When the extension uses the downloaded copy it runs
 `tandem --version` (the compiler from `TANDEM_BIN`, or `tandem` on the
 worktree's `PATH`) and refuses a compiler that reports a different release,
@@ -179,6 +179,14 @@ and returns a workspace edit: a local binding or a parameter changes in the
 current file; a named import without an alias changes the imported declaration
 and its uses in both files; an alias or a default import changes only the
 current file. A new name that is not a valid identifier returns nothing.
+
+`tdm-lsp` also answers `textDocument/documentHighlight`, which Zed uses to
+highlight the occurrences of the name under the cursor as you move it — no
+action is needed; the highlight follows `lsp_highlight_debounce` (75 ms by
+default). The declaration is marked as a write and each use as a read, in the
+current file only: a local binding, a function parameter, a function and its
+call, a named import and an alias. An unknown name and a namespace import
+return nothing.
 
 ## Settings
 
@@ -352,7 +360,7 @@ parts that live in this repository.
     ```toml
     [tandem]
     submodule = "extensions/tandem"
-    version = "0.16.0"
+    version = "0.17.0"
     ```
 
   - Run `pnpm sort-extensions` so `extensions.toml` and `.gitmodules` are
@@ -391,15 +399,15 @@ parts that live in this repository.
   format and every snippet body parses with the pinned grammar.
 - `scripts/lsp_smoke.py` — `tdm-lsp` answers initialize, diagnostics,
   formatting, code actions, hover, definition, references, document symbols,
-  signature help, inlay hints and rename over stdio, including the
-  format-on-save sequence (didOpen, didChange, didSave, formatting the buffer
-  text), the quick fixes for an unused binding and a missing semicolon (applied
-  and re-checked), hover and definition in the same file and across named and
-  default imports, references for a local binding, a function parameter, an
-  imported function and constant and an unknown name, document symbols with
-  their kinds, ranges and parameter children (and for an empty and a missing
-  file), signature help for a local call, the innermost nested call, an
-  imported function, an `extern` function and a function with no parameters
+  signature help, inlay hints, rename and document highlights over stdio,
+  including the format-on-save sequence (didOpen, didChange, didSave, formatting
+  the buffer text), the quick fixes for an unused binding and a missing
+  semicolon (applied and re-checked), hover and definition in the same file and
+  across named and default imports, references for a local binding, a function
+  parameter, an imported function and constant and an unknown name, document
+  symbols with their kinds, ranges and parameter children (and for an empty and
+  a missing file), signature help for a local call, the innermost nested call,
+  an imported function, an `extern` function and a function with no parameters
   (and nothing outside a call or for a non-function), inlay hints for a local
   call, nested calls, an imported function and an `extern` function (skipping
   an argument already named after its parameter, none for a declaration, an
@@ -407,9 +415,11 @@ parts that live in this repository.
   prepareRename for a local binding and an unknown name, rename for a local
   binding, a function parameter, a named import in both files, an alias and a
   default import only in the current file, an invalid new name and an unknown
-  name, and the initialization options and workspace configuration the
-  extension forwards. Needs `tdm-lsp` and `tandem` on `PATH` (`TDM_LSP` and
-  `TANDEM_BIN` override them).
+  name, document highlights for a local binding, a function parameter, an
+  imported function, an alias, a use and a function declaration (and nothing
+  for an unknown name or a namespace import), and the initialization options
+  and workspace configuration the extension forwards. Needs `tdm-lsp` and
+  `tandem` on `PATH` (`TDM_LSP` and `TANDEM_BIN` override them).
 
 `scripts/grammar.py` is the shared helper the query and snippet checks use to
 check out the pinned grammar and build its parser once per run.
@@ -444,7 +454,7 @@ the gates.
 | `scripts/check_queries.py` | compiles every query against the pinned grammar and checks the captures on the sample |
 | `scripts/check_snippets.py` | validates the snippets file and parses every snippet body with the pinned grammar |
 | `scripts/grammar.py` | checks out and builds the pinned grammar for the query and snippet checks |
-| `scripts/lsp_smoke.py` | speaks LSP to `tdm-lsp` over stdio, including the format-on-save sequence, the quick fixes, hover, definition, references, document symbols, signature help, inlay hints and rename |
+| `scripts/lsp_smoke.py` | speaks LSP to `tdm-lsp` over stdio, including the format-on-save sequence, the quick fixes, hover, definition, references, document symbols, signature help, inlay hints, rename and document highlights |
 | `tests/sample.tdm` | the sample the query checks run against, covering the 4.13 and 6f6f509 syntax |
 | `.github/workflows/ci.yml` | runs `scripts/check.sh` on push and pull requests |
 | `CHANGELOG.md` | what changed in each extension version |

@@ -7,9 +7,9 @@ speaks the same LSP handshake Zed does and checks the answers the extension
 depends on:
 
 - initialize advertises formatting, the quickfix code actions, hover,
-  definition, references, document symbols, signature help, inlay hints and
-  rename, with the `initializationOptions` the extension forwards from
-  `lsp.tdm-lsp.initialization_options`;
+  definition, references, document symbols, signature help, inlay hints, rename
+  and document highlights, with the `initializationOptions` the extension
+  forwards from `lsp.tdm-lsp.initialization_options`;
 - `workspace/didChangeConfiguration`, which Zed sends with the workspace
   configuration the extension returns from `lsp.tdm-lsp.settings`, does not
   disturb the server;
@@ -46,7 +46,12 @@ depends on:
   nothing for an unknown name, and textDocument/rename returns a workspace edit
   for a local binding, a function parameter, a named import in both files, an
   alias or default import only in the current file, and nothing for an invalid
-  new name or an unknown name.
+  new name or an unknown name;
+- textDocument/documentHighlight marks the declaration of the name under the
+  cursor as a write and each use as a read — a local binding, a function
+  parameter, a function and its call, a named import and an alias — in the
+  current file only, and returns nothing for an unknown name or a namespace
+  import.
 
 tdm-lsp is read from $TDM_LSP or PATH, and tandem from $TANDEM_BIN or PATH.
 """
@@ -256,6 +261,35 @@ RENAME_DEFAULT_IMPORT_SOURCE = (
 )
 RENAME_INVALID_SOURCE = 'const value = 1;\nprintln(value);\n'
 RENAME_UNKNOWN_NAME_SOURCE = 'println(missing);\n'
+HIGHLIGHT_SOURCE = (
+    'fn add(a: number, b: number): number { return a + b; }\n'
+    'const value = add(1, 2);\n'
+    'println(value);\n'
+)
+HIGHLIGHT_PARAMETER_SOURCE = (
+    'fn add(a: number, b: number): number {\n'
+    '  return a + b;\n'
+    '}\n'
+)
+HIGHLIGHT_IMPORTED_SOURCE = 'export fn area(r: number): number { return r * r; }\n'
+HIGHLIGHT_IMPORTING_SOURCE = (
+    'import { area } from "./lib/highlight_geometry.tdm";\n'
+    'println(area(2));\n'
+)
+HIGHLIGHT_ALIAS_SOURCE = (
+    'import { area as shape } from "./lib/highlight_geometry.tdm";\n'
+    'println(shape(2));\n'
+)
+HIGHLIGHT_USE_SOURCE = 'const value = 1;\nprintln(value);\n'
+HIGHLIGHT_DECLARATION_SOURCE = (
+    'fn add(a: number, b: number): number { return a + b; }\n'
+    'const total = add(1, 2);\n'
+)
+HIGHLIGHT_UNKNOWN_SOURCE = 'println(missing);\n'
+HIGHLIGHT_NAMESPACE_SOURCE = (
+    'import * as geo from "./lib/highlight_geometry.tdm";\n'
+    'println(geo);\n'
+)
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -515,6 +549,22 @@ def rename(
     return client.wait_for(lambda m: m.get("id") == request_id)
 
 
+def document_highlights(
+    client: Client, request_id: int, uri: str, line: int, character: int
+) -> dict:
+    client.send(
+        {
+            "id": request_id,
+            "method": "textDocument/documentHighlight",
+            "params": {
+                "textDocument": {"uri": uri},
+                "position": {"line": line, "character": character},
+            },
+        }
+    )
+    return client.wait_for(lambda m: m.get("id") == request_id)
+
+
 def apply_edit(text: str, edit: dict) -> str:
     lines = text.split("\n")
     start = edit["range"]["start"]
@@ -576,6 +626,15 @@ def main() -> int:
         rename_default_file = root / "rename_default.tdm"
         rename_invalid_file = root / "rename_invalid.tdm"
         rename_unknown_name_file = root / "rename_unknown_name.tdm"
+        highlight_file = root / "highlight.tdm"
+        highlight_parameter_file = root / "highlight_parameter.tdm"
+        highlight_geometry = root / "lib" / "highlight_geometry.tdm"
+        highlight_importing_file = root / "highlight_importing.tdm"
+        highlight_alias_file = root / "highlight_alias.tdm"
+        highlight_use_file = root / "highlight_use.tdm"
+        highlight_declaration_file = root / "highlight_declaration.tdm"
+        highlight_unknown_file = root / "highlight_unknown.tdm"
+        highlight_namespace_file = root / "highlight_namespace.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -617,6 +676,15 @@ def main() -> int:
         rename_default_file.write_text(RENAME_DEFAULT_IMPORT_SOURCE)
         rename_invalid_file.write_text(RENAME_INVALID_SOURCE)
         rename_unknown_name_file.write_text(RENAME_UNKNOWN_NAME_SOURCE)
+        highlight_file.write_text(HIGHLIGHT_SOURCE)
+        highlight_parameter_file.write_text(HIGHLIGHT_PARAMETER_SOURCE)
+        highlight_geometry.write_text(HIGHLIGHT_IMPORTED_SOURCE)
+        highlight_importing_file.write_text(HIGHLIGHT_IMPORTING_SOURCE)
+        highlight_alias_file.write_text(HIGHLIGHT_ALIAS_SOURCE)
+        highlight_use_file.write_text(HIGHLIGHT_USE_SOURCE)
+        highlight_declaration_file.write_text(HIGHLIGHT_DECLARATION_SOURCE)
+        highlight_unknown_file.write_text(HIGHLIGHT_UNKNOWN_SOURCE)
+        highlight_namespace_file.write_text(HIGHLIGHT_NAMESPACE_SOURCE)
 
         client = Client(lsp)
         try:
@@ -683,6 +751,10 @@ def main() -> int:
                 errors.append(
                     "renameProvider does not offer prepareRename: "
                     f"{rename_provider}"
+                )
+            if not capabilities.get("documentHighlightProvider"):
+                errors.append(
+                    "initialize did not advertise documentHighlightProvider"
                 )
             client.send({"method": "initialized", "params": {}})
             client.send(
@@ -1718,6 +1790,211 @@ def main() -> int:
             if unknown_rename is not None:
                 errors.append(
                     f"rename on an unknown name returned {unknown_rename}"
+                )
+
+            highlight_uri = highlight_file.as_uri()
+            open_document(client, highlight_uri, HIGHLIGHT_SOURCE)
+            local_highlights = document_highlights(
+                client, 61, highlight_uri, 1, 6
+            ).get("result")
+            if [
+                (
+                    item.get("range", {}).get("start"),
+                    item.get("range", {}).get("end"),
+                    item.get("kind"),
+                )
+                for item in (local_highlights or [])
+            ] != [
+                (
+                    {"line": 1, "character": 6},
+                    {"line": 1, "character": 11},
+                    3,
+                ),
+                (
+                    {"line": 2, "character": 8},
+                    {"line": 2, "character": 13},
+                    2,
+                ),
+            ]:
+                errors.append(
+                    "document highlights on the local binding did not mark the "
+                    f"declaration as a write and the use as a read: {local_highlights}"
+                )
+
+            highlight_parameter_uri = highlight_parameter_file.as_uri()
+            open_document(
+                client, highlight_parameter_uri, HIGHLIGHT_PARAMETER_SOURCE
+            )
+            parameter_highlights = document_highlights(
+                client, 62, highlight_parameter_uri, 1, 9
+            ).get("result")
+            if [
+                (
+                    item.get("range", {}).get("start"),
+                    item.get("range", {}).get("end"),
+                    item.get("kind"),
+                )
+                for item in (parameter_highlights or [])
+            ] != [
+                (
+                    {"line": 0, "character": 7},
+                    {"line": 0, "character": 8},
+                    3,
+                ),
+                (
+                    {"line": 1, "character": 9},
+                    {"line": 1, "character": 10},
+                    2,
+                ),
+            ]:
+                errors.append(
+                    "document highlights on the parameter did not mark the "
+                    f"declaration as a write and the use as a read: {parameter_highlights}"
+                )
+
+            highlight_importing_uri = highlight_importing_file.as_uri()
+            open_document(
+                client, highlight_importing_uri, HIGHLIGHT_IMPORTING_SOURCE
+            )
+            imported_highlights = document_highlights(
+                client, 63, highlight_importing_uri, 1, 8
+            ).get("result")
+            if [
+                (
+                    item.get("range", {}).get("start"),
+                    item.get("range", {}).get("end"),
+                    item.get("kind"),
+                )
+                for item in (imported_highlights or [])
+            ] != [
+                (
+                    {"line": 0, "character": 9},
+                    {"line": 0, "character": 13},
+                    3,
+                ),
+                (
+                    {"line": 1, "character": 8},
+                    {"line": 1, "character": 12},
+                    2,
+                ),
+            ]:
+                errors.append(
+                    "document highlights on the imported function did not mark the "
+                    f"import as a write and the use as a read: {imported_highlights}"
+                )
+
+            highlight_alias_uri = highlight_alias_file.as_uri()
+            open_document(client, highlight_alias_uri, HIGHLIGHT_ALIAS_SOURCE)
+            alias_highlights = document_highlights(
+                client, 64, highlight_alias_uri, 1, 8
+            ).get("result")
+            if [
+                (
+                    item.get("range", {}).get("start"),
+                    item.get("range", {}).get("end"),
+                    item.get("kind"),
+                )
+                for item in (alias_highlights or [])
+            ] != [
+                (
+                    {"line": 0, "character": 17},
+                    {"line": 0, "character": 22},
+                    3,
+                ),
+                (
+                    {"line": 1, "character": 8},
+                    {"line": 1, "character": 13},
+                    2,
+                ),
+            ]:
+                errors.append(
+                    "document highlights on the alias did not mark the alias as a "
+                    f"write and the use as a read: {alias_highlights}"
+                )
+
+            highlight_use_uri = highlight_use_file.as_uri()
+            open_document(client, highlight_use_uri, HIGHLIGHT_USE_SOURCE)
+            use_highlights = document_highlights(
+                client, 65, highlight_use_uri, 1, 8
+            ).get("result")
+            if [
+                (
+                    item.get("range", {}).get("start"),
+                    item.get("range", {}).get("end"),
+                    item.get("kind"),
+                )
+                for item in (use_highlights or [])
+            ] != [
+                (
+                    {"line": 0, "character": 6},
+                    {"line": 0, "character": 11},
+                    3,
+                ),
+                (
+                    {"line": 1, "character": 8},
+                    {"line": 1, "character": 13},
+                    2,
+                ),
+            ]:
+                errors.append(
+                    "document highlights from a use did not include the declaration "
+                    f"as a write: {use_highlights}"
+                )
+
+            highlight_declaration_uri = highlight_declaration_file.as_uri()
+            open_document(
+                client, highlight_declaration_uri, HIGHLIGHT_DECLARATION_SOURCE
+            )
+            declaration_highlights = document_highlights(
+                client, 66, highlight_declaration_uri, 0, 3
+            ).get("result")
+            if [
+                (
+                    item.get("range", {}).get("start"),
+                    item.get("range", {}).get("end"),
+                    item.get("kind"),
+                )
+                for item in (declaration_highlights or [])
+            ] != [
+                (
+                    {"line": 0, "character": 3},
+                    {"line": 0, "character": 6},
+                    3,
+                ),
+                (
+                    {"line": 1, "character": 14},
+                    {"line": 1, "character": 17},
+                    2,
+                ),
+            ]:
+                errors.append(
+                    "document highlights on the function declaration did not mark "
+                    f"the declaration as a write and the call as a read: {declaration_highlights}"
+                )
+
+            highlight_unknown_uri = highlight_unknown_file.as_uri()
+            open_document(
+                client, highlight_unknown_uri, HIGHLIGHT_UNKNOWN_SOURCE
+            )
+            unknown_highlights = document_highlights(
+                client, 67, highlight_unknown_uri, 0, 8
+            ).get("result")
+            if unknown_highlights is not None:
+                errors.append(
+                    "document highlights on an unknown name returned "
+                    f"{unknown_highlights}"
+                )
+            highlight_namespace_uri = highlight_namespace_file.as_uri()
+            open_document(
+                client, highlight_namespace_uri, HIGHLIGHT_NAMESPACE_SOURCE
+            )
+            namespace_highlights = document_highlights(
+                client, 68, highlight_namespace_uri, 1, 8
+            ).get("result")
+            if namespace_highlights is not None:
+                errors.append(
+                    "document highlights on a namespace import returned "
+                    f"{namespace_highlights}"
                 )
         except TimeoutError as error:
             errors.append(str(error))

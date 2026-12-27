@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.17.0
+
+- `tdm-lsp` now answers `textDocument/documentHighlight`, which Zed uses to
+  highlight the occurrences of the name under the cursor as you move it (no
+  action is needed; `lsp_highlight_debounce` is 75 ms by default): the
+  declaration is marked as a write and each use as a read, in the current file
+  only, for a local binding, a function parameter, a function and its call, a
+  named import and an alias; an unknown name and a namespace import return
+  nothing
+- the provisioned server moves to tandem.nvim `5bf5cea`, which adds
+  `documentHighlightProvider`; `TANDEM_NVIM_REV`, `TANDEM_NVIM_SHA256`, the CI
+  workflow and the README name the new commit
+- `scripts/lsp_smoke.py` checks `documentHighlightProvider` and document
+  highlights for a local binding, a function parameter, an imported function,
+  an alias, a use and a function declaration, and nothing for an unknown name
+  or a namespace import; `scripts/check_manifest.py` checks the smoke test
+  exercises `textDocument/documentHighlight` and `documentHighlightProvider`
+  and the README names document highlights
+
 ## 0.16.0
 
 - `tdm-lsp` now answers `textDocument/prepareRename` and
