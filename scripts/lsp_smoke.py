@@ -307,6 +307,11 @@ COMPLETION_COLLISION_SOURCE = (
     'fn f(value: number): number { return value; }\n'
     'const value = 2;\n'
 )
+COMPLETION_NAMESPACE_SOURCE = (
+    'import * as geo from "./lib/completion_geometry.tdm";\n'
+    'println(geo);\n'
+)
+COMPLETION_EXTERN_SOURCE = 'extern fn puts(s: string);\n'
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -682,6 +687,8 @@ def main() -> int:
         completion_empty_file = root / "completion_empty.tdm"
         completion_prefix_file = root / "completion_prefix.tdm"
         completion_collision_file = root / "completion_collision.tdm"
+        completion_namespace_file = root / "completion_namespace.tdm"
+        completion_extern_file = root / "completion_extern.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -739,6 +746,8 @@ def main() -> int:
         completion_empty_file.write_text(COMPLETION_EMPTY_SOURCE)
         completion_prefix_file.write_text(COMPLETION_PREFIX_SOURCE)
         completion_collision_file.write_text(COMPLETION_COLLISION_SOURCE)
+        completion_namespace_file.write_text(COMPLETION_NAMESPACE_SOURCE)
+        completion_extern_file.write_text(COMPLETION_EXTERN_SOURCE)
 
         client = Client(lsp)
         try:
@@ -2206,6 +2215,56 @@ def main() -> int:
                     errors.append(
                         "completion did not prefer the scoped declaration on a "
                         f"name collision: {matches}"
+                    )
+
+            completion_namespace_uri = completion_namespace_file.as_uri()
+            open_document(
+                client, completion_namespace_uri, COMPLETION_NAMESPACE_SOURCE
+            )
+            namespace_completion = completion(
+                client, 74, completion_namespace_uri, 1, 0
+            ).get("result")
+            if not isinstance(namespace_completion, dict):
+                errors.append(
+                    f"completion with a namespace import returned {namespace_completion}"
+                )
+            else:
+                geo_item = completion_item(
+                    namespace_completion.get("items", []), "geo"
+                )
+                if (
+                    geo_item is None
+                    or geo_item.get("kind") != 9
+                    or geo_item.get("detail") != "from ./lib/completion_geometry.tdm"
+                ):
+                    errors.append(
+                        "completion did not offer the namespace import as a "
+                        f"module with its source: {geo_item}"
+                    )
+
+            completion_extern_uri = completion_extern_file.as_uri()
+            open_document(
+                client, completion_extern_uri, COMPLETION_EXTERN_SOURCE
+            )
+            extern_completion = completion(
+                client, 75, completion_extern_uri, 0, 0
+            ).get("result")
+            if not isinstance(extern_completion, dict):
+                errors.append(
+                    f"completion with an extern function returned {extern_completion}"
+                )
+            else:
+                puts_item = completion_item(
+                    extern_completion.get("items", []), "puts"
+                )
+                if (
+                    puts_item is None
+                    or puts_item.get("kind") != 3
+                    or "extern fn puts" not in puts_item.get("detail", "")
+                ):
+                    errors.append(
+                        "completion did not offer the extern function with its "
+                        f"signature: {puts_item}"
                     )
         except TimeoutError as error:
             errors.append(str(error))
