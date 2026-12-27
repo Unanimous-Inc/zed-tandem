@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.11.0
+
+- `tdm-lsp` now offers quick fixes: with the cursor on an `unused-binding`
+  warning the code action renames the binding to `_name`, and on a
+  missing-semicolon error it inserts `;` at the end of the previous non-empty
+  line; run `editor: toggle code actions` (`cmd-.` on macOS, `ctrl-.` on Linux)
+- the provisioned server moves to tandem.nvim `19c0de9`, which adds the
+  `codeActionProvider` capability and the two quick fixes; `TANDEM_NVIM_REV`,
+  `TANDEM_NVIM_SHA256`, the CI workflow and the README name the new commit
+- `scripts/lsp_smoke.py` checks the capability, requests both quick fixes,
+  applies the edits and checks the diagnostics clear; `scripts/check_manifest.py`
+  checks the smoke test exercises `textDocument/codeAction` and the README
+  names the quick fixes
+
 ## 0.10.0
 
 - the README now carries the Zed submission checklist: public repository,

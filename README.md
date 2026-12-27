@@ -1,8 +1,8 @@
 # zed-tandem
 
 Tandem (`.tdm`) support for [Zed](https://zed.dev): syntax highlighting,
-brackets, folds, indentation, an outline, snippets, diagnostics and formatting
-through `tdm-lsp`.
+brackets, folds, indentation, an outline, snippets, diagnostics, quick fixes
+and formatting through `tdm-lsp`.
 
 The tree-sitter grammar lives in
 [Unanimous-Inc/tandem-treesitter](https://github.com/Unanimous-Inc/tandem-treesitter)
@@ -12,8 +12,8 @@ extension. The language is Tandem,
 
 **Docs status:** documents the extension against Tandem 4.13.0,
 tandem-treesitter at `6f6f509` (the commit `extension.toml` pins) and
-tandem.nvim at `1019a4e` (the commit `src/lib.rs` pins for provisioning),
-checked at `fd88b37`.
+tandem.nvim at `19c0de9` (the commit `src/lib.rs` pins for provisioning),
+checked at `6584265`.
 
 ## Install
 
@@ -58,13 +58,13 @@ The extension finds the server in this order:
 1. `TANDEM_LSP`, when it names a path.
 2. `tdm-lsp` on the worktree's `PATH`.
 3. Otherwise it downloads `bin/tdm-lsp.mjs` from tandem.nvim at the commit
-   `src/lib.rs` pins (`1019a4e`) into its working directory, once per pinned
+   `src/lib.rs` pins (`19c0de9`) into its working directory, once per pinned
    commit, checks it against the pinned sha256, and runs it with Zed's Node (or
    `node` on `PATH`). The first start needs network access; a download that
    does not match the digest is refused and removed, and the log names both
    digests.
 
-The provisioned `tdm-lsp` is pinned to tandem.nvim `1019a4e`, which was written
+The provisioned `tdm-lsp` is pinned to tandem.nvim `19c0de9`, which was written
 for Tandem 4.13.0. When the extension uses the downloaded copy it runs
 `tandem --version` (the compiler from `TANDEM_BIN`, or `tandem` on the
 worktree's `PATH`) and refuses a compiler that reports a different release,
@@ -96,6 +96,14 @@ Zed starts that binary directly and does not call the extension's command, so
 Diagnostics refresh when a file is opened and when it is saved. If the server
 cannot be found, downloaded or run, `zed: open log` shows the reason and the
 install hint.
+
+`tdm-lsp` also offers quick fixes. With the cursor on an `unused-binding`
+warning, the code action renames the binding to `_name`; the compiler's lint
+skips names that start with an underscore, so the warning clears without
+deleting the declaration. With the cursor on a missing-semicolon error
+(`Expected ';' after ...`), it inserts `;` at the end of the previous non-empty
+line. Run the **`editor: toggle code actions`** action (the default binding is
+`cmd-.` on macOS and `ctrl-.` on Linux) and pick the fix.
 
 ## Settings
 
@@ -269,7 +277,7 @@ parts that live in this repository.
     ```toml
     [tandem]
     submodule = "extensions/tandem"
-    version = "0.10.0"
+    version = "0.11.0"
     ```
 
   - Run `pnpm sort-extensions` so `extensions.toml` and `.gitmodules` are
@@ -306,11 +314,13 @@ parts that live in this repository.
   to clone the grammar or `TANDEM_TREESITTER_DIR` pointing at a checkout.
 - `scripts/check_snippets.py` — the snippets file is valid JSON in Zed's snippet
   format and every snippet body parses with the pinned grammar.
-- `scripts/lsp_smoke.py` — `tdm-lsp` answers initialize, diagnostics and
-  formatting over stdio, including the format-on-save sequence (didOpen,
-  didChange, didSave, formatting the buffer text) and the initialization
-  options and workspace configuration the extension forwards. Needs `tdm-lsp`
-  and `tandem` on `PATH` (`TDM_LSP` and `TANDEM_BIN` override them).
+- `scripts/lsp_smoke.py` — `tdm-lsp` answers initialize, diagnostics,
+  formatting and code actions over stdio, including the format-on-save
+  sequence (didOpen, didChange, didSave, formatting the buffer text), the
+  quick fixes for an unused binding and a missing semicolon (applied and
+  re-checked), and the initialization options and workspace configuration the
+  extension forwards. Needs `tdm-lsp` and `tandem` on `PATH` (`TDM_LSP` and
+  `TANDEM_BIN` override them).
 
 `scripts/grammar.py` is the shared helper the query and snippet checks use to
 check out the pinned grammar and build its parser once per run.
@@ -345,7 +355,7 @@ the gates.
 | `scripts/check_queries.py` | compiles every query against the pinned grammar and checks the captures on the sample |
 | `scripts/check_snippets.py` | validates the snippets file and parses every snippet body with the pinned grammar |
 | `scripts/grammar.py` | checks out and builds the pinned grammar for the query and snippet checks |
-| `scripts/lsp_smoke.py` | speaks LSP to `tdm-lsp` over stdio, including the format-on-save sequence |
+| `scripts/lsp_smoke.py` | speaks LSP to `tdm-lsp` over stdio, including the format-on-save sequence and the quick fixes |
 | `tests/sample.tdm` | the sample the query checks run against, covering the 4.13 and 6f6f509 syntax |
 | `.github/workflows/ci.yml` | runs `scripts/check.sh` on push and pull requests |
 | `CHANGELOG.md` | what changed in each extension version |

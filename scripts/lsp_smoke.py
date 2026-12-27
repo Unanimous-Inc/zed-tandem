@@ -6,8 +6,9 @@ settings and runs it; everything else is the server's contract. This script
 speaks the same LSP handshake Zed does and checks the answers the extension
 depends on:
 
-- initialize advertises formatting, with the `initializationOptions` the
-  extension forwards from `lsp.tdm-lsp.initialization_options`;
+- initialize advertises formatting and the quickfix code actions, with the
+  `initializationOptions` the extension forwards from
+  `lsp.tdm-lsp.initialization_options`;
 - `workspace/didChangeConfiguration`, which Zed sends with the workspace
   configuration the extension returns from `lsp.tdm-lsp.settings`, does not
   disturb the server;
@@ -16,7 +17,10 @@ depends on:
   didOpen, didChange to the buffer text, didSave (which refreshes diagnostics)
   and textDocument/formatting, which formats the buffer text Zed sends rather
   than the copy on disk;
-- formatting an already-formatted buffer returns no edit.
+- formatting an already-formatted buffer returns no edit;
+- textDocument/codeAction returns the unused-binding rename and the
+  missing-semicolon insert, a refactor-only request returns nothing, and
+  applying each edit and saving clears the diagnostic.
 
 tdm-lsp is read from $TDM_LSP or PATH, and tandem from $TANDEM_BIN or PATH.
 """
@@ -54,6 +58,10 @@ FORMATTED_CHANGED = (
     '  }\n'
     '}\n'
 )
+UNUSED_BINDING = 'const unused = 1;\nprintln(2);\n'
+FIXED_UNUSED_BINDING = 'const _unused = 1;\nprintln(2);\n'
+MISSING_SEMICOLON = 'let x: number = 1\nprintln(x);\n'
+FIXED_MISSING_SEMICOLON = 'let x: number = 1;\nprintln(x);\n'
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -160,6 +168,39 @@ def format_document(client: Client, request_id: int, uri: str) -> dict:
     return client.wait_for(lambda m: m.get("id") == request_id)
 
 
+def code_actions(
+    client: Client,
+    request_id: int,
+    uri: str,
+    diagnostic: dict,
+    only: list[str] | None = None,
+) -> dict:
+    context: dict = {"diagnostics": [diagnostic]}
+    if only is not None:
+        context["only"] = only
+    client.send(
+        {
+            "id": request_id,
+            "method": "textDocument/codeAction",
+            "params": {
+                "textDocument": {"uri": uri},
+                "range": diagnostic["range"],
+                "context": context,
+            },
+        }
+    )
+    return client.wait_for(lambda m: m.get("id") == request_id)
+
+
+def apply_edit(text: str, edit: dict) -> str:
+    lines = text.split("\n")
+    start = edit["range"]["start"]
+    end = edit["range"]["end"]
+    start_offset = sum(len(line) + 1 for line in lines[: start["line"]]) + start["character"]
+    end_offset = sum(len(line) + 1 for line in lines[: end["line"]]) + end["character"]
+    return text[:start_offset] + edit["newText"] + text[end_offset:]
+
+
 def main() -> int:
     lsp = os.environ.get("TDM_LSP") or shutil.which("tdm-lsp")
     if not lsp:
@@ -176,10 +217,14 @@ def main() -> int:
         unformatted = root / "unformatted.tdm"
         saved = root / "save.tdm"
         formatted = root / "formatted.tdm"
+        unused = root / "unused.tdm"
+        semicolon = root / "semicolon.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
         formatted.write_text(FORMATTED)
+        unused.write_text(UNUSED_BINDING)
+        semicolon.write_text(MISSING_SEMICOLON)
 
         client = Client(lsp)
         try:
@@ -201,6 +246,16 @@ def main() -> int:
                 errors.append(
                     "initialize did not advertise documentFormattingProvider with "
                     "initializationOptions forwarded from lsp.tdm-lsp"
+                )
+            code_action_provider = capabilities.get("codeActionProvider")
+            if not code_action_provider:
+                errors.append("initialize did not advertise codeActionProvider")
+            elif isinstance(code_action_provider, dict) and "quickfix" not in code_action_provider.get(
+                "codeActionKinds", []
+            ):
+                errors.append(
+                    "codeActionProvider does not offer the quickfix kind: "
+                    f"{code_action_provider}"
                 )
             client.send({"method": "initialized", "params": {}})
             client.send(
@@ -271,6 +326,136 @@ def main() -> int:
                     "formatting an already-formatted buffer returned an edit: "
                     f"{formatted_reply.get('result')}"
                 )
+
+            unused_uri = unused.as_uri()
+            unused_diagnostics = open_document(client, unused_uri, UNUSED_BINDING)
+            unused_warning = next(
+                (
+                    diagnostic
+                    for diagnostic in unused_diagnostics
+                    if diagnostic.get("code") == "unused-binding"
+                    and "'unused'" in diagnostic.get("message", "")
+                ),
+                None,
+            )
+            if unused_warning is None:
+                errors.append(
+                    "unused.tdm did not publish the unused-binding warning: "
+                    f"{unused_diagnostics}"
+                )
+            else:
+                refactor = code_actions(client, 6, unused_uri, unused_warning, only=["refactor"])
+                if refactor.get("result"):
+                    errors.append(
+                        "a refactor-only request returned quick fixes: "
+                        f"{refactor.get('result')}"
+                    )
+                reply = code_actions(client, 7, unused_uri, unused_warning)
+                actions = reply.get("result") or []
+                if len(actions) != 1:
+                    errors.append(f"expected one quick fix for the unused binding: {actions}")
+                else:
+                    action = actions[0]
+                    if action.get("title") != "Rename 'unused' to '_unused'":
+                        errors.append(
+                            f"unexpected unused-binding quick fix title: {action.get('title')}"
+                        )
+                    edits = action.get("edit", {}).get("changes", {}).get(unused_uri, [])
+                    if len(edits) != 1 or edits[0].get("newText") != "_unused":
+                        errors.append(f"unexpected unused-binding edit: {edits}")
+                    else:
+                        fixed = apply_edit(UNUSED_BINDING, edits[0])
+                        if fixed != FIXED_UNUSED_BINDING:
+                            errors.append(f"applying the unused-binding fix gave {fixed!r}")
+                        unused.write_text(fixed)
+                        client.send(
+                            {
+                                "method": "textDocument/didChange",
+                                "params": {
+                                    "textDocument": {"uri": unused_uri, "version": 2},
+                                    "contentChanges": [{"text": fixed}],
+                                },
+                            }
+                        )
+                        client.send(
+                            {
+                                "method": "textDocument/didSave",
+                                "params": {"textDocument": {"uri": unused_uri}},
+                            }
+                        )
+                        cleared = client.wait_for(
+                            lambda m: m.get("method") == "textDocument/publishDiagnostics"
+                            and m.get("params", {}).get("uri") == unused_uri
+                            and not any(
+                                diagnostic.get("code") == "unused-binding"
+                                for diagnostic in m.get("params", {}).get("diagnostics", [])
+                            )
+                        )
+                        if cleared["params"]["diagnostics"]:
+                            errors.append(
+                                "diagnostics remained after the unused-binding fix: "
+                                f"{cleared['params']['diagnostics']}"
+                            )
+
+            semicolon_uri = semicolon.as_uri()
+            semicolon_diagnostics = open_document(client, semicolon_uri, MISSING_SEMICOLON)
+            semicolon_error = next(
+                (
+                    diagnostic
+                    for diagnostic in semicolon_diagnostics
+                    if "Expected ';'" in diagnostic.get("message", "")
+                ),
+                None,
+            )
+            if semicolon_error is None:
+                errors.append(
+                    "semicolon.tdm did not publish the missing-semicolon error: "
+                    f"{semicolon_diagnostics}"
+                )
+            else:
+                reply = code_actions(client, 8, semicolon_uri, semicolon_error)
+                actions = reply.get("result") or []
+                if len(actions) != 1:
+                    errors.append(f"expected one quick fix for the missing semicolon: {actions}")
+                else:
+                    action = actions[0]
+                    if action.get("title") != "Insert ';' at the end of line 1":
+                        errors.append(
+                            f"unexpected semicolon quick fix title: {action.get('title')}"
+                        )
+                    edits = action.get("edit", {}).get("changes", {}).get(semicolon_uri, [])
+                    if len(edits) != 1 or edits[0].get("newText") != ";":
+                        errors.append(f"unexpected semicolon edit: {edits}")
+                    else:
+                        fixed = apply_edit(MISSING_SEMICOLON, edits[0])
+                        if fixed != FIXED_MISSING_SEMICOLON:
+                            errors.append(f"applying the semicolon fix gave {fixed!r}")
+                        semicolon.write_text(fixed)
+                        client.send(
+                            {
+                                "method": "textDocument/didChange",
+                                "params": {
+                                    "textDocument": {"uri": semicolon_uri, "version": 2},
+                                    "contentChanges": [{"text": fixed}],
+                                },
+                            }
+                        )
+                        client.send(
+                            {
+                                "method": "textDocument/didSave",
+                                "params": {"textDocument": {"uri": semicolon_uri}},
+                            }
+                        )
+                        cleared = client.wait_for(
+                            lambda m: m.get("method") == "textDocument/publishDiagnostics"
+                            and m.get("params", {}).get("uri") == semicolon_uri
+                            and not m.get("params", {}).get("diagnostics")
+                        )
+                        if cleared["params"]["diagnostics"]:
+                            errors.append(
+                                "diagnostics remained after the semicolon fix: "
+                                f"{cleared['params']['diagnostics']}"
+                            )
         except TimeoutError as error:
             errors.append(str(error))
         finally:
