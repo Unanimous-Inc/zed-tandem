@@ -10,9 +10,10 @@ and is pinned here to a commit, so the parser cannot move under an installed
 extension. The language is Tandem,
 [Unanimous-Inc/tandem](https://github.com/Unanimous-Inc/tandem).
 
-**Docs status:** documents the extension against Tandem 4.13.0 and
-tandem-treesitter at `1d440d92` (the commit `extension.toml` pins), checked at
-`82a5a9d`.
+**Docs status:** documents the extension against Tandem 4.13.0,
+tandem-treesitter at `1d440d92` (the commit `extension.toml` pins) and
+tandem.nvim at `1019a4e` (the commit `src/lib.rs` pins for provisioning),
+checked at `a980670`.
 
 ## Install
 
@@ -44,20 +45,33 @@ Diagnostics and formatting come from `tdm-lsp`, the stdio language server in
 `tandem fmt` for layout, so it needs the `tandem` compiler on `PATH` (or
 `TANDEM_BIN` pointing at it).
 
-Install it with tandem.nvim's `scripts/install.fish`, which links `tdm-lsp` and
-`tdm-fmt` into `~/.local/bin`:
+The extension finds the server in this order:
+
+1. `TANDEM_LSP`, when it names a path.
+2. `tdm-lsp` on the worktree's `PATH`.
+3. Otherwise it downloads `bin/tdm-lsp.mjs` from tandem.nvim at the commit
+   `src/lib.rs` pins (`1019a4e`) into its working directory, once per pinned
+   commit, and runs it with Zed's Node (or `node` on `PATH`). The first start
+   needs network access.
+
+To install the server yourself instead, tandem.nvim's `scripts/install.fish`
+links `tdm-lsp` and `tdm-fmt` into `~/.local/bin`:
 
 ```fish
 git clone https://github.com/Unanimous-Inc/tandem.nvim ~/Projects/tandem.nvim
 ~/Projects/tandem.nvim/scripts/install.fish
 ```
 
-The extension looks for `tdm-lsp` on the worktree's `PATH`. If it lives
-somewhere else, set `TANDEM_LSP` to its full path in your shell environment
-before starting Zed; `~` is not expanded there.
+If `tdm-lsp` lives somewhere else, set `TANDEM_LSP` to its full path in your
+shell environment before starting Zed; `~` is not expanded there.
 
-Diagnostics refresh when a file is opened and when it is saved. A missing
-`tdm-lsp` shows up in `zed: open log` with the install hint.
+The extension starts the server with the worktree's shell environment, so the
+`PATH` Zed was launched with does not hide `tandem` or `node`, and it sets
+`TANDEM_BIN` when `tandem` is on that `PATH` and you have not set it yourself.
+
+Diagnostics refresh when a file is opened and when it is saved. If the server
+cannot be found, downloaded or run, `zed: open log` shows the reason and the
+install hint.
 
 ## Formatter
 
@@ -136,11 +150,12 @@ examples and benchmarks. Open the tandem checkout in Zed and run the
 
 `scripts/check.sh` runs the gates:
 
-- `cargo test --locked` — the server resolution rules in `src/lib.rs`.
+- `cargo test --locked` — the server resolution, environment and provisioning
+  rules in `src/lib.rs`.
 - `cargo build --locked --target wasm32-wasip2 --release` — the target Zed
   compiles extensions with.
 - `scripts/check_manifest.py` — the manifest, lockfile, language config,
-  snippets registration and the claims in this README.
+  snippets registration, the workflow pins and the claims in this README.
 - `scripts/check_queries.py` — every query compiles against the grammar commit
   `extension.toml` pins, `tests/sample.tdm` parses cleanly, and the 4.13 nodes
   are captured by the text they land on. Needs the `tree-sitter` CLI
@@ -155,6 +170,14 @@ examples and benchmarks. Open the tandem checkout in Zed and run the
 `scripts/grammar.py` is the shared helper the query and snippet checks use to
 check out the pinned grammar and build its parser once per run.
 
+CI runs the same script on every push and pull request
+(`.github/workflows/ci.yml`): it adds the `wasm32-wasip2` target, installs
+`tree-sitter-cli` 0.27.3, builds the Tandem compiler from the `v4.13.0` tag the
+README names, installs `tdm-lsp` from the tandem.nvim commit the extension pins,
+and then runs `scripts/check.sh`. `scripts/check_manifest.py` checks those pins
+against `src/lib.rs` and this README, so bumping one without the others fails
+the gates.
+
 ## What is in here
 
 | File | Does |
@@ -162,7 +185,7 @@ check out the pinned grammar and build its parser once per run.
 | `extension.toml` | the manifest, the grammar pinned to a commit, the snippets file and the `tdm-lsp` language server |
 | `Cargo.toml` | the Rust crate that builds the language-server adapter |
 | `Cargo.lock` | the pinned dependency tree for the wasm build |
-| `src/lib.rs` | finds `tdm-lsp` on `PATH` or `TANDEM_LSP` and launches it |
+| `src/lib.rs` | finds `tdm-lsp` on `PATH` or `TANDEM_LSP`, downloads it from tandem.nvim at the pinned commit when neither finds one, and launches it with the worktree's shell environment |
 | `languages/tdm/config.toml` | name, `.tdm` suffix, `// ` and `/* */` comments, brackets, two-space indent |
 | `languages/tdm/highlights.scm` | highlighting, in Zed's capture set with fallbacks, including the 4.13 operator words, `extern`, `unsafe`, qualified types and C types |
 | `languages/tdm/brackets.scm` | bracket matching and rainbow brackets |
@@ -171,12 +194,13 @@ check out the pinned grammar and build its parser once per run.
 | `languages/tdm/outline.scm` | the outline panel and symbol search, including `extern` declarations |
 | `snippets/tandem.json` | the Tandem snippets Zed offers in completions |
 | `scripts/check.sh` | runs every gate below |
-| `scripts/check_manifest.py` | manifest, lockfile, language config, snippets registration and README checks |
+| `scripts/check_manifest.py` | manifest, lockfile, language config, snippets registration, workflow pins and README checks |
 | `scripts/check_queries.py` | compiles every query against the pinned grammar and checks the captures on the sample |
 | `scripts/check_snippets.py` | validates the snippets file and parses every snippet body with the pinned grammar |
 | `scripts/grammar.py` | checks out and builds the pinned grammar for the query and snippet checks |
 | `scripts/lsp_smoke.py` | speaks LSP to `tdm-lsp` over stdio |
 | `tests/sample.tdm` | the sample the query checks run against |
+| `.github/workflows/ci.yml` | runs `scripts/check.sh` on push and pull requests |
 
 There is no `injections.scm`: Tandem embeds no other language, and Zed requires
 a `@content` capture in an injections query, so an empty one only logs an error.

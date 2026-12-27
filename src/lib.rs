@@ -2,12 +2,23 @@ use zed_extension_api::{self as zed, LanguageServerId, Result, Worktree};
 
 const BINARY_NAME: &str = "tdm-lsp";
 const ENV_OVERRIDE: &str = "TANDEM_LSP";
+const COMPILER_NAME: &str = "tandem";
+const COMPILER_ENV: &str = "TANDEM_BIN";
+const NODE_NAME: &str = "node";
+
+/// The commit of Unanimous-Inc/tandem.nvim whose `bin/tdm-lsp.mjs` the
+/// extension downloads when no `tdm-lsp` is on PATH. Pinned to a commit so the
+/// server cannot change under an installed extension; bump it together with
+/// the README.
+const TANDEM_NVIM_REV: &str = "1019a4ef3b1b8c142be1716659a369a11da52739";
 
 /// Tandem's language server is `tdm-lsp`, a small stdio server that asks the
 /// compiler for its diagnostics (`tandem check`, `tandem lint`) and its layout
 /// (`tandem fmt`). It ships with Unanimous-Inc/tandem.nvim's `bin/`, which
 /// scripts/install.fish links into ~/.local/bin, so the extension looks for it
-/// on PATH and lets `TANDEM_LSP` name a copy somewhere else.
+/// on PATH and lets `TANDEM_LSP` name a copy somewhere else. When neither
+/// finds one, it downloads `bin/tdm-lsp.mjs` from tandem.nvim at the pinned
+/// commit into its working directory and runs it with Node.
 struct TandemExtension;
 
 impl zed::Extension for TandemExtension {
@@ -17,16 +28,27 @@ impl zed::Extension for TandemExtension {
 
     fn language_server_command(
         &mut self,
-        _language_server_id: &LanguageServerId,
+        language_server_id: &LanguageServerId,
         worktree: &Worktree,
     ) -> Result<zed::Command> {
-        let env = worktree.shell_env();
-        let command = resolve_command(&env, |name| worktree.which(name))?;
+        let shell_env = worktree.shell_env();
+        let env = server_env(&shell_env, |name| worktree.which(name));
 
+        if let Ok(command) = resolve_command(&shell_env, |name| worktree.which(name)) {
+            return Ok(zed::Command {
+                command,
+                args: Vec::new(),
+                env,
+            });
+        }
+
+        let script = provision_server(language_server_id)?;
+        let node = node_for_script(zed::node_binary_path().ok(), |name| worktree.which(name))
+            .ok_or_else(no_node_message)?;
         Ok(zed::Command {
-            command,
-            args: Vec::new(),
-            env: Default::default(),
+            command: node,
+            args: vec![script],
+            env,
         })
     }
 }
@@ -45,6 +67,78 @@ fn resolve_command(
     which(BINARY_NAME).ok_or_else(missing_server_message)
 }
 
+/// The environment handed to the server: the worktree's shell environment,
+/// which is where the user's PATH lives (Zed spawns language servers without
+/// it), plus `TANDEM_BIN` when `tandem` is on that PATH and the user has not
+/// set it. `tdm-lsp` shells out to `tandem check`, `tandem lint` and
+/// `tandem fmt`, so without this a GUI-launched Zed cannot find the compiler.
+fn server_env(
+    shell_env: &[(String, String)],
+    which: impl Fn(&str) -> Option<String>,
+) -> Vec<(String, String)> {
+    let mut env = shell_env.to_vec();
+    if env_value(&env, COMPILER_ENV).is_none() {
+        if let Some(compiler) = which(COMPILER_NAME) {
+            env.push((COMPILER_ENV.to_string(), compiler));
+        }
+    }
+    env
+}
+
+/// Where the provisioned server script comes from: `bin/tdm-lsp.mjs` at the
+/// pinned tandem.nvim commit, read from the repository's raw content host.
+fn server_url(rev: &str) -> String {
+    format!("https://raw.githubusercontent.com/Unanimous-Inc/tandem.nvim/{rev}/bin/tdm-lsp.mjs")
+}
+
+/// The name the downloaded script is kept under in the extension's working
+/// directory. The short commit keeps a bumped pin from reusing an older file.
+fn server_file(rev: &str) -> String {
+    format!("tdm-lsp-{}.mjs", &rev[..7.min(rev.len())])
+}
+
+/// Downloads `bin/tdm-lsp.mjs` from tandem.nvim at the pinned commit into the
+/// extension's working directory and returns its absolute path. The file is
+/// kept between runs, so the download happens once per pinned commit, and it
+/// is moved into place only after the whole script arrived, so a failed
+/// download is retried on the next start instead of leaving a broken server.
+fn provision_server(language_server_id: &LanguageServerId) -> Result<String, String> {
+    let file = server_file(TANDEM_NVIM_REV);
+    if !std::fs::metadata(&file).is_ok_and(|stat| stat.is_file()) {
+        zed::set_language_server_installation_status(
+            language_server_id,
+            &zed::LanguageServerInstallationStatus::Downloading,
+        );
+        let url = server_url(TANDEM_NVIM_REV);
+        let partial = format!("{file}.download");
+        let downloaded = zed::download_file(&url, &partial, zed::DownloadedFileType::Uncompressed)
+            .and_then(|()| {
+                std::fs::rename(&partial, &file).map_err(|error| {
+                    format!("cannot move the downloaded server into place: {error}")
+                })
+            });
+        if let Err(error) = downloaded {
+            zed::set_language_server_installation_status(
+                language_server_id,
+                &zed::LanguageServerInstallationStatus::Failed(error.clone()),
+            );
+            return Err(format!(
+                "{BINARY_NAME} is not on PATH and downloading it from Unanimous-Inc/tandem.nvim \
+                 failed ({error}): {}",
+                install_hint()
+            ));
+        }
+        zed::set_language_server_installation_status(
+            language_server_id,
+            &zed::LanguageServerInstallationStatus::None,
+        );
+    }
+
+    let work_dir = std::env::current_dir()
+        .map_err(|error| format!("cannot locate the extension's working directory: {error}"))?;
+    Ok(work_dir.join(&file).to_string_lossy().into_owned())
+}
+
 fn env_value<'a>(env: &'a [(String, String)], name: &str) -> Option<&'a str> {
     env.iter()
         .rev()
@@ -53,11 +147,36 @@ fn env_value<'a>(env: &'a [(String, String)], name: &str) -> Option<&'a str> {
         .filter(|value| !value.is_empty())
 }
 
-fn missing_server_message() -> String {
+/// Picks the Node runtime for the provisioned script: Zed's own Node when the
+/// host has one, otherwise `node` from the worktree's PATH. Zed's Node is
+/// preferred because a GUI-launched Zed often has a PATH without nvm or
+/// Homebrew's bin directory.
+fn node_for_script(
+    zed_node: Option<String>,
+    which: impl Fn(&str) -> Option<String>,
+) -> Option<String> {
+    zed_node
+        .filter(|path| !path.trim().is_empty())
+        .or_else(|| which(NODE_NAME))
+}
+
+fn install_hint() -> String {
     format!(
-        "{BINARY_NAME} is not on PATH: install it from Unanimous-Inc/tandem.nvim \
+        "install {BINARY_NAME} from Unanimous-Inc/tandem.nvim \
          (scripts/install.fish links it into ~/.local/bin), put it on PATH, or set \
          {ENV_OVERRIDE} to its path"
+    )
+}
+
+fn missing_server_message() -> String {
+    format!("{BINARY_NAME} is not on PATH: {}", install_hint())
+}
+
+fn no_node_message() -> String {
+    format!(
+        "{BINARY_NAME} is not on PATH and the downloaded server needs Node, which was not found: \
+         install Node, or {}",
+        install_hint()
     )
 }
 
@@ -112,6 +231,112 @@ mod tests {
             |_| None,
         );
         assert_eq!(found.as_deref(), Ok("/second"));
+    }
+
+    #[test]
+    fn server_env_passes_the_shell_environment_through() {
+        let shell = env(&[("PATH", "/usr/bin:/bin"), ("HOME", "/home/arti")]);
+        let result = server_env(&shell, |_| None);
+        assert_eq!(result, shell);
+    }
+
+    #[test]
+    fn server_env_sets_tandem_bin_when_the_compiler_is_on_path() {
+        let result = server_env(&env(&[("PATH", "/usr/bin")]), |name| {
+            assert_eq!(name, "tandem");
+            Some("/home/arti/.local/bin/tandem".to_string())
+        });
+        assert_eq!(
+            env_value(&result, "TANDEM_BIN"),
+            Some("/home/arti/.local/bin/tandem")
+        );
+    }
+
+    #[test]
+    fn server_env_keeps_a_user_tandem_bin() {
+        let result = server_env(&env(&[("TANDEM_BIN", "/opt/tandem")]), |_| {
+            Some("/usr/bin/tandem".to_string())
+        });
+        assert_eq!(env_value(&result, "TANDEM_BIN"), Some("/opt/tandem"));
+        assert_eq!(
+            result
+                .iter()
+                .filter(|(key, _)| key == "TANDEM_BIN")
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn server_env_leaves_tandem_bin_unset_without_a_compiler() {
+        let result = server_env(&env(&[("PATH", "/usr/bin")]), |_| None);
+        assert_eq!(env_value(&result, "TANDEM_BIN"), None);
+    }
+
+    #[test]
+    fn the_server_pin_is_a_full_commit_sha() {
+        assert_eq!(TANDEM_NVIM_REV.len(), 40);
+        assert!(
+            TANDEM_NVIM_REV.chars().all(|c| c.is_ascii_hexdigit()),
+            "{TANDEM_NVIM_REV}"
+        );
+    }
+
+    #[test]
+    fn server_url_reads_the_pinned_commit_from_tandem_nvim() {
+        let url = server_url(TANDEM_NVIM_REV);
+        assert_eq!(
+            url,
+            format!(
+                "https://raw.githubusercontent.com/Unanimous-Inc/tandem.nvim/{TANDEM_NVIM_REV}/bin/tdm-lsp.mjs"
+            )
+        );
+    }
+
+    #[test]
+    fn server_file_is_named_after_the_pinned_commit() {
+        let file = server_file(TANDEM_NVIM_REV);
+        assert_eq!(file, format!("tdm-lsp-{}.mjs", &TANDEM_NVIM_REV[..7]));
+        assert!(file.ends_with(".mjs"), "{file}");
+    }
+
+    #[test]
+    fn node_for_script_prefers_zeds_node() {
+        let node = node_for_script(Some("/opt/zed/node".to_string()), |_| {
+            Some("/usr/bin/node".to_string())
+        });
+        assert_eq!(node.as_deref(), Some("/opt/zed/node"));
+    }
+
+    #[test]
+    fn node_for_script_falls_back_to_node_on_path() {
+        let node = node_for_script(None, |name| {
+            assert_eq!(name, "node");
+            Some("/usr/bin/node".to_string())
+        });
+        assert_eq!(node.as_deref(), Some("/usr/bin/node"));
+    }
+
+    #[test]
+    fn node_for_script_ignores_a_blank_zed_node() {
+        let node = node_for_script(Some("   ".to_string()), |_| {
+            Some("/usr/bin/node".to_string())
+        });
+        assert_eq!(node.as_deref(), Some("/usr/bin/node"));
+    }
+
+    #[test]
+    fn node_for_script_reports_a_missing_runtime() {
+        assert_eq!(node_for_script(None, |_| None), None);
+    }
+
+    #[test]
+    fn no_node_message_names_node_and_the_install_hint() {
+        let message = no_node_message();
+        assert!(message.contains("Node"), "{message}");
+        assert!(message.contains("tdm-lsp"), "{message}");
+        assert!(message.contains("tandem.nvim"), "{message}");
+        assert!(message.contains("TANDEM_LSP"), "{message}");
     }
 }
 
