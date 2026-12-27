@@ -435,8 +435,9 @@ parts that live in this repository.
   bundled server or build output, the README's submission checklist) and the
   claims in this README.
 - `scripts/check_queries.py` — every query compiles against the grammar commit
-  `extension.toml` pins, `tests/sample.tdm` parses cleanly, and the 4.13 and
-  6f6f509 nodes are captured by the text and the line they land on. Needs the
+  `extension.toml` pins, `tests/sample.tdm` parses cleanly, the 4.13 and
+  6f6f509 nodes are captured by the text and the line they land on, and the
+  runnable query captures `fn main` and no other function. Needs the
   `tree-sitter` CLI (`TREE_SITTER` overrides the path) and either network access
   to clone the grammar or `TANDEM_TREESITTER_DIR` pointing at a checkout.
 - `scripts/check_snippets.py` — the snippets file is valid JSON in Zed's snippet
@@ -501,6 +502,7 @@ the gates.
 | `languages/tdm/indents.scm` | syntax-aware indentation |
 | `languages/tdm/folds.scm` | fold ranges, including `extern` and interface parameter lists |
 | `languages/tdm/outline.scm` | the outline panel and symbol search, including `extern` declarations |
+| `languages/tdm/runnables.scm` | marks `fn main` as runnable for Zed's inline run button, tagged `tandem-run` |
 | `snippets/tandem.json` | the Tandem snippets Zed offers in completions |
 | `scripts/check.sh` | runs every gate below |
 | `scripts/check_manifest.py` | manifest, lockfile, language config, snippets registration, workflow pins and README checks |
