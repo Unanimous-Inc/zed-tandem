@@ -261,6 +261,11 @@ RENAME_DEFAULT_IMPORT_SOURCE = (
 )
 RENAME_INVALID_SOURCE = 'const value = 1;\nprintln(value);\n'
 RENAME_UNKNOWN_NAME_SOURCE = 'println(missing);\n'
+HIGHLIGHT_SOURCE = (
+    'fn add(a: number, b: number): number { return a + b; }\n'
+    'const value = add(1, 2);\n'
+    'println(value);\n'
+)
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -520,6 +525,22 @@ def rename(
     return client.wait_for(lambda m: m.get("id") == request_id)
 
 
+def document_highlights(
+    client: Client, request_id: int, uri: str, line: int, character: int
+) -> dict:
+    client.send(
+        {
+            "id": request_id,
+            "method": "textDocument/documentHighlight",
+            "params": {
+                "textDocument": {"uri": uri},
+                "position": {"line": line, "character": character},
+            },
+        }
+    )
+    return client.wait_for(lambda m: m.get("id") == request_id)
+
+
 def apply_edit(text: str, edit: dict) -> str:
     lines = text.split("\n")
     start = edit["range"]["start"]
@@ -581,6 +602,7 @@ def main() -> int:
         rename_default_file = root / "rename_default.tdm"
         rename_invalid_file = root / "rename_invalid.tdm"
         rename_unknown_name_file = root / "rename_unknown_name.tdm"
+        highlight_file = root / "highlight.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -622,6 +644,7 @@ def main() -> int:
         rename_default_file.write_text(RENAME_DEFAULT_IMPORT_SOURCE)
         rename_invalid_file.write_text(RENAME_INVALID_SOURCE)
         rename_unknown_name_file.write_text(RENAME_UNKNOWN_NAME_SOURCE)
+        highlight_file.write_text(HIGHLIGHT_SOURCE)
 
         client = Client(lsp)
         try:
@@ -1727,6 +1750,35 @@ def main() -> int:
             if unknown_rename is not None:
                 errors.append(
                     f"rename on an unknown name returned {unknown_rename}"
+                )
+
+            highlight_uri = highlight_file.as_uri()
+            open_document(client, highlight_uri, HIGHLIGHT_SOURCE)
+            local_highlights = document_highlights(
+                client, 61, highlight_uri, 1, 6
+            ).get("result")
+            if [
+                (
+                    item.get("range", {}).get("start"),
+                    item.get("range", {}).get("end"),
+                    item.get("kind"),
+                )
+                for item in (local_highlights or [])
+            ] != [
+                (
+                    {"line": 1, "character": 6},
+                    {"line": 1, "character": 11},
+                    3,
+                ),
+                (
+                    {"line": 2, "character": 8},
+                    {"line": 2, "character": 13},
+                    2,
+                ),
+            ]:
+                errors.append(
+                    "document highlights on the local binding did not mark the "
+                    f"declaration as a write and the use as a read: {local_highlights}"
                 )
         except TimeoutError as error:
             errors.append(str(error))
