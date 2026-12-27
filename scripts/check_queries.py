@@ -91,6 +91,11 @@ REQUIRED_CAPTURE_TEXTS = {
             'extern "m" fn cos(radians: f64): f64;',
             "(p: f64): f64 => p * 2",
         ),
+        "function.inside": (
+            "return a + b;",
+            "this.name = v;",
+            "p * 2",
+        ),
     },
 }
 
