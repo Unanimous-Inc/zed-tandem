@@ -1,5 +1,7 @@
 use zed_extension_api::{self as zed, LanguageServerId, Result, Worktree};
 
+mod sha256;
+
 const BINARY_NAME: &str = "tdm-lsp";
 const ENV_OVERRIDE: &str = "TANDEM_LSP";
 const COMPILER_NAME: &str = "tandem";
