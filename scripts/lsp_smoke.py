@@ -111,6 +111,20 @@ SYMBOLS_SOURCE = (
     'const PI: number = 3.14;\n'
     'let count: number = 0;\n'
 )
+RANGES_SOURCE = (
+    'fn add(a: number): number {\n'
+    '  return a;\n'
+    '}\n'
+    'class Vec {\n'
+    '  x: number;\n'
+    '}\n'
+    'const PI: number = 3.14;\n'
+)
+PARAMETERS_SOURCE = (
+    'fn add(a: number, b: number): number {\n'
+    '  return a + b;\n'
+    '}\n'
+)
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -333,6 +347,8 @@ def main() -> int:
         geometry = root / "lib" / "geometry.tdm"
         importing = root / "importing.tdm"
         symbols_file = root / "symbols.tdm"
+        ranges_file = root / "ranges.tdm"
+        parameters_file = root / "parameters.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -344,6 +360,8 @@ def main() -> int:
         geometry.write_text(IMPORTED_SOURCE)
         importing.write_text(IMPORTING_SOURCE)
         symbols_file.write_text(SYMBOLS_SOURCE)
+        ranges_file.write_text(RANGES_SOURCE)
+        parameters_file.write_text(PARAMETERS_SOURCE)
 
         client = Client(lsp)
         try:
@@ -800,6 +818,77 @@ def main() -> int:
                             f"document symbol {name} has kind {symbol.get('kind')}, "
                             f"expected {kind}"
                         )
+
+            ranges_uri = ranges_file.as_uri()
+            open_document(client, ranges_uri, RANGES_SOURCE)
+            range_symbols = document_symbols(client, 28, ranges_uri).get("result") or []
+            range_by_name = {symbol.get("name"): symbol for symbol in range_symbols}
+            add_symbol = range_by_name.get("add")
+            if (
+                not add_symbol
+                or add_symbol.get("range", {}).get("start") != {"line": 0, "character": 0}
+                or add_symbol.get("range", {}).get("end") != {"line": 2, "character": 1}
+                or add_symbol.get("selectionRange", {}).get("start")
+                != {"line": 0, "character": 3}
+                or add_symbol.get("selectionRange", {}).get("end")
+                != {"line": 0, "character": 6}
+            ):
+                errors.append(
+                    f"document symbol add has the wrong ranges: {add_symbol}"
+                )
+            vec_symbol = range_by_name.get("Vec")
+            if (
+                not vec_symbol
+                or vec_symbol.get("range", {}).get("start") != {"line": 3, "character": 0}
+                or vec_symbol.get("range", {}).get("end") != {"line": 5, "character": 1}
+                or vec_symbol.get("selectionRange", {}).get("start")
+                != {"line": 3, "character": 6}
+            ):
+                errors.append(
+                    f"document symbol Vec has the wrong ranges: {vec_symbol}"
+                )
+            pi_symbol = range_by_name.get("PI")
+            if (
+                not pi_symbol
+                or pi_symbol.get("range", {}).get("start") != {"line": 6, "character": 6}
+                or pi_symbol.get("selectionRange", {}).get("start")
+                != {"line": 6, "character": 6}
+            ):
+                errors.append(
+                    f"document symbol PI has the wrong ranges: {pi_symbol}"
+                )
+
+            parameters_uri = parameters_file.as_uri()
+            open_document(client, parameters_uri, PARAMETERS_SOURCE)
+            parameter_symbols = (
+                document_symbols(client, 29, parameters_uri).get("result") or []
+            )
+            if len(parameter_symbols) != 1:
+                errors.append(
+                    "expected one top-level symbol for the parameters file: "
+                    f"{parameter_symbols}"
+                )
+            else:
+                add_children = parameter_symbols[0].get("children") or []
+                if len(add_children) != 2:
+                    errors.append(
+                        f"expected two parameter children on add: {parameter_symbols[0]}"
+                    )
+                else:
+                    first, second = add_children
+                    if (
+                        first.get("name") != "a"
+                        or first.get("kind") != 13
+                        or first.get("selectionRange", {}).get("start")
+                        != {"line": 0, "character": 7}
+                    ):
+                        errors.append(f"unexpected first parameter child: {first}")
+                    if (
+                        second.get("name") != "b"
+                        or second.get("selectionRange", {}).get("start")
+                        != {"line": 0, "character": 18}
+                    ):
+                        errors.append(f"unexpected second parameter child: {second}")
         except TimeoutError as error:
             errors.append(str(error))
         finally:
