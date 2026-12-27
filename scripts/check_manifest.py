@@ -414,8 +414,12 @@ def main() -> int:
         "codeActionProvider",
         "textDocument/hover",
         "textDocument/definition",
+        "textDocument/references",
+        "textDocument/documentSymbol",
         "hoverProvider",
         "definitionProvider",
+        "referencesProvider",
+        "documentSymbolProvider",
     ):
         check(
             f'"{method}"' in smoke,
