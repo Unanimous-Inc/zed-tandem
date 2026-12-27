@@ -421,11 +421,11 @@ parts that live in this repository.
   format and every snippet body parses with the pinned grammar.
 - `scripts/lsp_smoke.py` — `tdm-lsp` answers initialize, diagnostics,
   formatting, code actions, hover, definition, references, document symbols,
-  signature help, inlay hints, rename, document highlights and completion over
-  stdio,
-  including the format-on-save sequence (didOpen, didChange, didSave, formatting
-  the buffer text), the quick fixes for an unused binding and a missing
-  semicolon (applied and re-checked), hover and definition in the same file and
+  signature help, inlay hints, rename, document highlights, completion and
+  document links over stdio, including the format-on-save sequence (didOpen,
+  didChange, didSave, formatting the buffer text), the quick fixes for an
+  unused binding and a missing semicolon (applied and re-checked), hover and
+  definition in the same file and
   across named and default imports, references for a local binding, a function
   parameter, an imported function and constant and an unknown name, document
   symbols with their kinds, ranges and parameter children (and for an empty and
@@ -444,10 +444,13 @@ parts that live in this repository.
   the current file (a function, a constant and parameters), imported bindings
   (an alias and a default import), keywords, prefix filtering, a scoped
   declaration winning on a name collision, a namespace import and an `extern`
-  function (and nothing for a missing file or an unmatched prefix), and the
-  initialization options and workspace configuration the extension forwards.
-  Needs `tdm-lsp` and `tandem` on `PATH` (`TDM_LSP` and `TANDEM_BIN` override
-  them).
+  function (and nothing for a missing file or an unmatched prefix), document
+  links for a named import, every import statement in order, a missing target,
+  a shared source, an extensionless import, a directory index and a
+  single-quoted import (and an empty list for a file with no imports and
+  nothing for a missing file), and the initialization options and workspace
+  configuration the extension forwards. Needs `tdm-lsp` and `tandem` on `PATH`
+  (`TDM_LSP` and `TANDEM_BIN` override them).
 
 `scripts/grammar.py` is the shared helper the query and snippet checks use to
 check out the pinned grammar and build its parser once per run.
@@ -482,7 +485,7 @@ the gates.
 | `scripts/check_queries.py` | compiles every query against the pinned grammar and checks the captures on the sample |
 | `scripts/check_snippets.py` | validates the snippets file and parses every snippet body with the pinned grammar |
 | `scripts/grammar.py` | checks out and builds the pinned grammar for the query and snippet checks |
-| `scripts/lsp_smoke.py` | speaks LSP to `tdm-lsp` over stdio, including the format-on-save sequence, the quick fixes, hover, definition, references, document symbols, signature help, inlay hints, rename, document highlights and completion |
+| `scripts/lsp_smoke.py` | speaks LSP to `tdm-lsp` over stdio, including the format-on-save sequence, the quick fixes, hover, definition, references, document symbols, signature help, inlay hints, rename, document highlights, completion and document links |
 | `tests/sample.tdm` | the sample the query checks run against, covering the 4.13 and 6f6f509 syntax |
 | `.github/workflows/ci.yml` | runs `scripts/check.sh` on push and pull requests |
 | `CHANGELOG.md` | what changed in each extension version |
