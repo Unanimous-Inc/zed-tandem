@@ -1486,6 +1486,36 @@ def main() -> int:
                 errors.append(
                     f"prepareRename on an unknown name returned {unknown_prepared}"
                 )
+
+            local_rename = rename(client, 54, rename_uri, 1, 6, "total").get(
+                "result"
+            )
+            local_edits = (local_rename or {}).get("changes", {}).get(
+                rename_uri, []
+            )
+            if [
+                (
+                    edit.get("range", {}).get("start"),
+                    edit.get("range", {}).get("end"),
+                    edit.get("newText"),
+                )
+                for edit in local_edits
+            ] != [
+                (
+                    {"line": 1, "character": 6},
+                    {"line": 1, "character": 11},
+                    "total",
+                ),
+                (
+                    {"line": 2, "character": 8},
+                    {"line": 2, "character": 13},
+                    "total",
+                ),
+            ]:
+                errors.append(
+                    "rename on the local binding did not return the declaration and "
+                    f"use edits: {local_rename}"
+                )
         except TimeoutError as error:
             errors.append(str(error))
         finally:
