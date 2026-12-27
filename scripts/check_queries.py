@@ -13,26 +13,27 @@ $TANDEM_TREESITTER_DIR to use an existing checkout instead of cloning one.
 
 from __future__ import annotations
 
-import os
 import pathlib
-import shutil
-import subprocess
 import sys
 import tempfile
-import tomllib
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.dont_write_bytecode = True
+
+from grammar import ROOT, find_cli, load_grammar, run_query
+
 SAMPLE = ROOT / "tests/sample.tdm"
 
-# Captures each query must produce on the sample. The empty injections query is
-# checked for compilation only.
+# Captures each query must produce on the sample.
 REQUIRED_CAPTURES = {
     "highlights": (
         "comment",
         "keyword",
+        "keyword.operator",
         "type",
+        "type.builtin",
         "function",
         "function.method",
+        "variable",
         "variable.parameter",
         "string.special",
         "punctuation.special",
@@ -44,55 +45,7 @@ REQUIRED_CAPTURES = {
 }
 
 
-def find_cli() -> str | None:
-    override = os.environ.get("TREE_SITTER")
-    if override:
-        return override
-    return shutil.which("tree-sitter")
-
-
-def grammar_checkout(repository: str, rev: str, scratch: pathlib.Path) -> pathlib.Path:
-    override = os.environ.get("TANDEM_TREESITTER_DIR")
-    if override:
-        return pathlib.Path(override).resolve()
-
-    checkout = scratch / "tandem-treesitter"
-    clone = subprocess.run(
-        ["git", "clone", "--quiet", "--no-checkout", repository, str(checkout)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if clone.returncode != 0:
-        raise RuntimeError(f"git clone {repository} failed: {clone.stderr.strip()}")
-    checkout_rev = subprocess.run(
-        ["git", "-C", str(checkout), "checkout", "--quiet", rev],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if checkout_rev.returncode != 0:
-        raise RuntimeError(
-            f"grammar commit {rev} is not in {repository}: {checkout_rev.stderr.strip()}"
-        )
-    return checkout
-
-
-def run_query(cli: str, grammar: pathlib.Path, query: pathlib.Path, *paths: pathlib.Path):
-    return subprocess.run(
-        [cli, "query", "-p", str(grammar), str(query), *(str(path) for path in paths)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-
 def main() -> int:
-    extension = tomllib.loads((ROOT / "extension.toml").read_text())
-    grammar = extension["grammars"]["tandem"]
-    repository = grammar["repository"]
-    rev = grammar["rev"]
-
     cli = find_cli()
     if not cli:
         print(
@@ -104,14 +57,15 @@ def main() -> int:
     errors: list[str] = []
     with tempfile.TemporaryDirectory(prefix="zed-tandem-queries-") as tmp:
         try:
-            checkout = grammar_checkout(repository, rev, pathlib.Path(tmp))
+            grammar = load_grammar(cli, pathlib.Path(tmp))
         except RuntimeError as error:
             print(f"check_queries: {error}", file=sys.stderr)
             return 2
+        rev = grammar.rev
 
         for name in ("highlights", "brackets", "indents", "folds", "outline"):
             query = ROOT / f"languages/tdm/{name}.scm"
-            compiled = run_query(cli, checkout, query)
+            compiled = run_query(grammar, query)
             if compiled.returncode != 0:
                 errors.append(
                     f"{query.relative_to(ROOT)} does not compile against {rev[:7]}: "
@@ -119,7 +73,7 @@ def main() -> int:
                 )
                 continue
 
-            matched = run_query(cli, checkout, query, SAMPLE)
+            matched = run_query(grammar, query, SAMPLE)
             if matched.returncode != 0:
                 errors.append(
                     f"{query.relative_to(ROOT)} failed on {SAMPLE.relative_to(ROOT)}: "
