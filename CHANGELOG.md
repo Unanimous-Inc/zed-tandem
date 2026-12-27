@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.18.0
+
+- `tdm-lsp` now answers `textDocument/completion` with the declarations in
+  scope (top-level declarations and the enclosing function's parameters and
+  locals), imported bindings and Tandem keywords; each item carries its
+  completion kind and a detail line with the declaration signature, the import
+  source or `keyword`; a scoped declaration wins when a name collides with a
+  top-level one, items are filtered by the identifier prefix before the
+  cursor, a missing file returns nothing and an unmatched prefix returns an
+  empty list; Zed shows completions as you type (`show_completions_on_input`
+  is `true` by default) and `editor: show completions` (`ctrl-space` on macOS
+  and Linux) opens the menu
+- the provisioned server moves to tandem.nvim `d646566`, which adds
+  `completionProvider`; `TANDEM_NVIM_REV`, `TANDEM_NVIM_SHA256`, the CI
+  workflow and the README name the new commit
+- `scripts/lsp_smoke.py` checks `completionProvider` and completion for
+  declarations in the current file, imported bindings, keywords, prefix
+  filtering, a scoped declaration on a name collision, a namespace import and
+  an `extern` function, and nothing for a missing file or an unmatched prefix;
+  `scripts/check_manifest.py` checks the smoke test exercises
+  `textDocument/completion` and `completionProvider` and the README names
+  completion
+
 ## 0.17.0
 
 - `tdm-lsp` now answers `textDocument/documentHighlight`, which Zed uses to
