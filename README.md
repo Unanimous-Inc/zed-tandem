@@ -13,7 +13,7 @@ extension. The language is Tandem,
 
 **Docs status:** documents the extension against Tandem 4.13.0,
 tandem-treesitter at `6f6f509` (the commit `extension.toml` pins) and
-tandem.nvim at `389ec3f` (the commit `src/lib.rs` pins for provisioning),
+tandem.nvim at `c352684` (the commit `src/lib.rs` pins for provisioning),
 checked at `b6a5d57`.
 
 ## Install
@@ -59,13 +59,13 @@ The extension finds the server in this order:
 1. `TANDEM_LSP`, when it names a path.
 2. `tdm-lsp` on the worktree's `PATH`.
 3. Otherwise it downloads `bin/tdm-lsp.mjs` from tandem.nvim at the commit
-   `src/lib.rs` pins (`389ec3f`) into its working directory, once per pinned
+   `src/lib.rs` pins (`c352684`) into its working directory, once per pinned
    commit, checks it against the pinned sha256, and runs it with Zed's Node (or
    `node` on `PATH`). The first start needs network access; a download that
    does not match the digest is refused and removed, and the log names both
    digests.
 
-The provisioned `tdm-lsp` is pinned to tandem.nvim `389ec3f`, which was written
+The provisioned `tdm-lsp` is pinned to tandem.nvim `c352684`, which was written
 for Tandem 4.13.0. When the extension uses the downloaded copy it runs
 `tandem --version` (the compiler from `TANDEM_BIN`, or `tandem` on the
 worktree's `PATH`) and refuses a compiler that reports a different release,
