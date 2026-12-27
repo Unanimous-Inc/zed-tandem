@@ -7,9 +7,9 @@
 ;
 ; The keyword list is compiler/lexer.c's KEYWORDS array. Tandem's contextual
 ; words (abstract, interface, enum, type, defer, delete, mut, as, from, default,
-; static, get, set, private, public, protected, extends, implements) highlight
-; through the nodes they build, so they still read as names where the program
-; uses them as names.
+; static, get, set, private, public, protected, extends, implements, kind, is,
+; extern, load, unsafe) highlight through the nodes they build, so they still
+; read as names where the program uses them as names.
 
 ; ---- comments ------------------------------------------------------------
 
@@ -220,6 +220,22 @@
   source: (expression
     (primary_expression
       (string) @string.special)))
+
+; ---- extern and unsafe ---------------------------------------------------
+
+(extern_declaration "extern" @keyword)
+(extern_declaration "load" @keyword)
+(extern_declaration
+  library: (string) @string.special)
+(extern_declaration
+  name: (identifier) @function)
+
+(extern_parameter
+  name: (identifier) @variable.parameter)
+
+(c_type) @type.builtin
+
+(unsafe_block "unsafe" @keyword)
 
 (this) @variable.special
 (super) @variable.special
