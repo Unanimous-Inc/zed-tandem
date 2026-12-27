@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.15.0
+
+- `tdm-lsp` now answers `textDocument/inlayHint` with parameter-name hints
+  (`a:`, `b:`) before each argument of a call to a local, imported or `extern`
+  function, including nested calls; it skips a hint when the argument is
+  already the parameter's name, adds none to a declaration, an unknown callee
+  or a name that is not a function, and returns only the hints in the range
+  Zed asks for; enable them with `inlay_hints` in `settings.json`
+  (`show_parameter_hints` is on by default)
+- the provisioned server moves to tandem.nvim `389ec3f`, which adds
+  `inlayHintProvider`; `TANDEM_NVIM_REV`, `TANDEM_NVIM_SHA256`, the CI workflow
+  and the README name the new commit
+- `scripts/lsp_smoke.py` checks `inlayHintProvider`, parameter-name hints for a
+  local call, nested calls, an imported function and an `extern` function, the
+  skip when the argument is already the parameter's name, no hints in a
+  declaration, for an unknown or non-function callee, and the range filter;
+  `scripts/check_manifest.py` checks the smoke test exercises
+  `textDocument/inlayHint` and `inlayHintProvider` and the README names inlay
+  hints
+
 ## 0.14.0
 
 - `tdm-lsp` now answers `textDocument/signatureHelp` inside a function call: it

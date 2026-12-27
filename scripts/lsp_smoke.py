@@ -7,8 +7,8 @@ speaks the same LSP handshake Zed does and checks the answers the extension
 depends on:
 
 - initialize advertises formatting, the quickfix code actions, hover,
-  definition, references, document symbols and signature help, with the
-  `initializationOptions` the extension forwards from
+  definition, references, document symbols, signature help and inlay hints,
+  with the `initializationOptions` the extension forwards from
   `lsp.tdm-lsp.initialization_options`;
 - `workspace/didChangeConfiguration`, which Zed sends with the workspace
   configuration the extension returns from `lsp.tdm-lsp.settings`, does not
@@ -36,7 +36,12 @@ depends on:
 - textDocument/signatureHelp shows the callee's signature and the active
   parameter inside a call — a local function, the innermost nested call, an
   imported function, an `extern` function and a function with no parameters —
-  and returns nothing outside a call or for a name that is not a function.
+  and returns nothing outside a call or for a name that is not a function;
+- textDocument/inlayHint returns parameter-name hints before each argument of
+  a call — a local function, nested calls, an imported function and an `extern`
+  function — skips a hint when the argument is already the parameter's name,
+  adds none to a declaration, an unknown callee or a non-function, and returns
+  only the hints in the requested range.
 
 tdm-lsp is read from $TDM_LSP or PATH, and tandem from $TANDEM_BIN or PATH.
 """
@@ -169,6 +174,51 @@ UNKNOWN_CALLEE_SIGNATURE_SOURCE = (
     '}\n'
 )
 NON_FUNCTION_SIGNATURE_SOURCE = (
+    'const value = 1;\n'
+    'fn main(): void {\n'
+    '  value(1);\n'
+    '}\n'
+)
+FULL_RANGE = {
+    "start": {"line": 0, "character": 0},
+    "end": {"line": 100, "character": 0},
+}
+INLAY_SOURCE = (
+    'fn add(a: number, b: number): number { return a + b; }\n'
+    'const value = add(1, 2);\n'
+)
+INLAY_SAME_NAME_SOURCE = (
+    'fn add(a: number, b: number): number { return a + b; }\n'
+    'const a = 1;\n'
+    'const value = add(a, 2);\n'
+)
+INLAY_NESTED_SOURCE = (
+    'fn inner(x: number, y: number): number { return x + y; }\n'
+    'fn outer(a: number, b: number): number { return a + b; }\n'
+    'const value = outer(inner(1, 2), 3);\n'
+)
+INLAY_IMPORTED_SOURCE = (
+    'export fn area(r: number, scale: number): number { return r * scale; }\n'
+)
+INLAY_IMPORTING_SOURCE = (
+    'import { area } from "./lib/inlay_geometry.tdm";\n'
+    'println(area(2, 3));\n'
+)
+INLAY_EXTERN_SOURCE = (
+    'extern fn puts(s: string): void;\n'
+    'fn main(): void {\n'
+    '  puts("hi");\n'
+    '}\n'
+)
+INLAY_DECLARATION_SOURCE = (
+    'fn add(a: number, b: number): number { return a + b; }\n'
+)
+INLAY_UNKNOWN_SOURCE = (
+    'fn main(): void {\n'
+    '  missing(1);\n'
+    '}\n'
+)
+INLAY_NON_FUNCTION_SOURCE = (
     'const value = 1;\n'
     'fn main(): void {\n'
     '  value(1);\n'
@@ -381,6 +431,20 @@ def signature_help(
     return client.wait_for(lambda m: m.get("id") == request_id)
 
 
+def inlay_hints(client: Client, request_id: int, uri: str, range: dict) -> dict:
+    client.send(
+        {
+            "id": request_id,
+            "method": "textDocument/inlayHint",
+            "params": {
+                "textDocument": {"uri": uri},
+                "range": range,
+            },
+        }
+    )
+    return client.wait_for(lambda m: m.get("id") == request_id)
+
+
 def apply_edit(text: str, edit: dict) -> str:
     lines = text.split("\n")
     start = edit["range"]["start"]
@@ -423,6 +487,15 @@ def main() -> int:
         no_parameters_signature_file = root / "no_parameters_signature.tdm"
         unknown_callee_file = root / "unknown_callee.tdm"
         non_function_file = root / "non_function.tdm"
+        inlay_file = root / "inlay.tdm"
+        inlay_same_name_file = root / "inlay_same_name.tdm"
+        inlay_nested_file = root / "inlay_nested.tdm"
+        inlay_geometry = root / "lib" / "inlay_geometry.tdm"
+        inlay_importing_file = root / "inlay_importing.tdm"
+        inlay_extern_file = root / "inlay_extern.tdm"
+        inlay_declaration_file = root / "inlay_declaration.tdm"
+        inlay_unknown_file = root / "inlay_unknown.tdm"
+        inlay_non_function_file = root / "inlay_non_function.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -445,6 +518,15 @@ def main() -> int:
         no_parameters_signature_file.write_text(NO_PARAMETERS_SIGNATURE_SOURCE)
         unknown_callee_file.write_text(UNKNOWN_CALLEE_SIGNATURE_SOURCE)
         non_function_file.write_text(NON_FUNCTION_SIGNATURE_SOURCE)
+        inlay_file.write_text(INLAY_SOURCE)
+        inlay_same_name_file.write_text(INLAY_SAME_NAME_SOURCE)
+        inlay_nested_file.write_text(INLAY_NESTED_SOURCE)
+        inlay_geometry.write_text(INLAY_IMPORTED_SOURCE)
+        inlay_importing_file.write_text(INLAY_IMPORTING_SOURCE)
+        inlay_extern_file.write_text(INLAY_EXTERN_SOURCE)
+        inlay_declaration_file.write_text(INLAY_DECLARATION_SOURCE)
+        inlay_unknown_file.write_text(INLAY_UNKNOWN_SOURCE)
+        inlay_non_function_file.write_text(INLAY_NON_FUNCTION_SOURCE)
 
         client = Client(lsp)
         try:
@@ -500,6 +582,8 @@ def main() -> int:
                             "signatureHelpProvider does not trigger on "
                             f"{trigger!r}: {signature_help_provider}"
                         )
+            if not capabilities.get("inlayHintProvider"):
+                errors.append("initialize did not advertise inlayHintProvider")
             client.send({"method": "initialized", "params": {}})
             client.send(
                 {
@@ -1168,6 +1252,151 @@ def main() -> int:
                 errors.append(
                     "signature help on a non-function callee returned "
                     f"{non_function_signature}"
+                )
+
+            inlay_uri = inlay_file.as_uri()
+            open_document(client, inlay_uri, INLAY_SOURCE)
+            local_hints = inlay_hints(client, 43, inlay_uri, FULL_RANGE).get(
+                "result"
+            )
+            if (
+                not local_hints
+                or len(local_hints) != 2
+                or local_hints[0].get("position") != {"line": 1, "character": 18}
+                or local_hints[0].get("label") != "a:"
+                or local_hints[0].get("kind") != 2
+                or local_hints[1].get("position") != {"line": 1, "character": 21}
+                or local_hints[1].get("label") != "b:"
+                or local_hints[1].get("kind") != 2
+            ):
+                errors.append(
+                    "inlay hints on the local call did not show the parameter names: "
+                    f"{local_hints}"
+                )
+
+            same_name_uri = inlay_same_name_file.as_uri()
+            open_document(client, same_name_uri, INLAY_SAME_NAME_SOURCE)
+            same_name_hints = inlay_hints(
+                client, 44, same_name_uri, FULL_RANGE
+            ).get("result")
+            if (
+                not same_name_hints
+                or len(same_name_hints) != 1
+                or same_name_hints[0].get("position")
+                != {"line": 2, "character": 21}
+                or same_name_hints[0].get("label") != "b:"
+            ):
+                errors.append(
+                    "inlay hints did not skip the argument that is already the "
+                    f"parameter name: {same_name_hints}"
+                )
+
+            nested_inlay_uri = inlay_nested_file.as_uri()
+            open_document(client, nested_inlay_uri, INLAY_NESTED_SOURCE)
+            nested_hints = inlay_hints(
+                client, 45, nested_inlay_uri, FULL_RANGE
+            ).get("result")
+            expected_nested = [
+                ({"line": 2, "character": 20}, "a:"),
+                ({"line": 2, "character": 26}, "x:"),
+                ({"line": 2, "character": 29}, "y:"),
+                ({"line": 2, "character": 33}, "b:"),
+            ]
+            if not nested_hints or [
+                (hint.get("position"), hint.get("label")) for hint in nested_hints
+            ] != expected_nested:
+                errors.append(
+                    "inlay hints on the nested calls did not show the parameter names: "
+                    f"{nested_hints}"
+                )
+
+            inlay_importing_uri = inlay_importing_file.as_uri()
+            open_document(
+                client, inlay_importing_uri, INLAY_IMPORTING_SOURCE
+            )
+            imported_hints = inlay_hints(
+                client, 46, inlay_importing_uri, FULL_RANGE
+            ).get("result")
+            expected_imported = [
+                ({"line": 1, "character": 13}, "r:"),
+                ({"line": 1, "character": 16}, "scale:"),
+            ]
+            if not imported_hints or [
+                (hint.get("position"), hint.get("label")) for hint in imported_hints
+            ] != expected_imported:
+                errors.append(
+                    "inlay hints on the imported function did not show the parameter "
+                    f"names: {imported_hints}"
+                )
+
+            inlay_extern_uri = inlay_extern_file.as_uri()
+            open_document(client, inlay_extern_uri, INLAY_EXTERN_SOURCE)
+            extern_hints = inlay_hints(
+                client, 47, inlay_extern_uri, FULL_RANGE
+            ).get("result")
+            if (
+                not extern_hints
+                or len(extern_hints) != 1
+                or extern_hints[0].get("position") != {"line": 2, "character": 7}
+                or extern_hints[0].get("label") != "s:"
+            ):
+                errors.append(
+                    "inlay hints on the extern function did not show the parameter "
+                    f"name: {extern_hints}"
+                )
+
+            inlay_declaration_uri = inlay_declaration_file.as_uri()
+            open_document(
+                client, inlay_declaration_uri, INLAY_DECLARATION_SOURCE
+            )
+            declaration_hints = inlay_hints(
+                client, 48, inlay_declaration_uri, FULL_RANGE
+            ).get("result")
+            if declaration_hints != []:
+                errors.append(
+                    "inlay hints on a function declaration returned "
+                    f"{declaration_hints}"
+                )
+            inlay_unknown_uri = inlay_unknown_file.as_uri()
+            open_document(client, inlay_unknown_uri, INLAY_UNKNOWN_SOURCE)
+            unknown_hints = inlay_hints(
+                client, 49, inlay_unknown_uri, FULL_RANGE
+            ).get("result")
+            if unknown_hints != []:
+                errors.append(
+                    f"inlay hints on an unknown callee returned {unknown_hints}"
+                )
+            inlay_non_function_uri = inlay_non_function_file.as_uri()
+            open_document(
+                client, inlay_non_function_uri, INLAY_NON_FUNCTION_SOURCE
+            )
+            non_function_hints = inlay_hints(
+                client, 50, inlay_non_function_uri, FULL_RANGE
+            ).get("result")
+            if non_function_hints != []:
+                errors.append(
+                    "inlay hints on a non-function callee returned "
+                    f"{non_function_hints}"
+                )
+
+            range_hints = inlay_hints(
+                client,
+                51,
+                inlay_uri,
+                {
+                    "start": {"line": 1, "character": 20},
+                    "end": {"line": 1, "character": 23},
+                },
+            ).get("result")
+            if (
+                not range_hints
+                or len(range_hints) != 1
+                or range_hints[0].get("position") != {"line": 1, "character": 21}
+                or range_hints[0].get("label") != "b:"
+            ):
+                errors.append(
+                    "inlay hints were not filtered to the requested range: "
+                    f"{range_hints}"
                 )
         except TimeoutError as error:
             errors.append(str(error))
