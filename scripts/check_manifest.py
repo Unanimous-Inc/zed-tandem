@@ -70,6 +70,37 @@ def main() -> int:
         check(field in extension, f"extension.toml is missing {field}")
 
     check(extension.get("id") == "tandem", "extension.toml id must be tandem")
+    extension_id = extension.get("id", "")
+    check(
+        re.fullmatch(r"[a-z0-9-]+", extension_id) is not None,
+        "extension id must be lowercase letters, numbers and hyphens",
+    )
+    check(
+        not extension_id.startswith("zed-")
+        and not extension_id.endswith("-zed")
+        and "extension" not in extension_id,
+        "extension id must not contain zed or extension",
+    )
+    extension_name = extension.get("name", "")
+    check(
+        not extension_name.startswith("Zed ")
+        and not extension_name.endswith(" Zed")
+        and "extension" not in extension_name.lower(),
+        "extension name must not start with 'Zed ', end with ' Zed' or contain 'extension'",
+    )
+    check(
+        extension.get("schema_version") == 1,
+        "extension.toml schema_version must be 1",
+    )
+    version = extension.get("version", "")
+    check(
+        re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", version) is not None,
+        "extension version must be major.minor.patch with no prefix, suffix or leading zeroes",
+    )
+    check(
+        extension.get("repository", "").startswith("https://"),
+        "extension.toml repository must be an https:// URL",
+    )
     check(
         extension.get("version") == cargo["package"]["version"],
         "extension.toml version and Cargo.toml package version differ",
