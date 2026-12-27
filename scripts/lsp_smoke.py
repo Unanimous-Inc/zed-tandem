@@ -149,6 +149,12 @@ IMPORTING_SIGNATURE_SOURCE = (
     'import { scale } from "./lib/signatures.tdm";\n'
     'println(scale(2, 3));\n'
 )
+EXTERN_SIGNATURE_SOURCE = (
+    'extern fn puts(s: string): void;\n'
+    'fn main(): void {\n'
+    '  puts("hi");\n'
+    '}\n'
+)
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -394,6 +400,7 @@ def main() -> int:
         nested_signature_file = root / "nested_signature.tdm"
         signatures_lib = root / "lib" / "signatures.tdm"
         importing_signature_file = root / "importing_signature.tdm"
+        extern_signature_file = root / "extern_signature.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -412,6 +419,7 @@ def main() -> int:
         nested_signature_file.write_text(NESTED_SIGNATURE_SOURCE)
         signatures_lib.write_text(IMPORTED_SIGNATURE_SOURCE)
         importing_signature_file.write_text(IMPORTING_SIGNATURE_SOURCE)
+        extern_signature_file.write_text(EXTERN_SIGNATURE_SOURCE)
 
         client = Client(lsp)
         try:
@@ -1055,6 +1063,29 @@ def main() -> int:
                 errors.append(
                     "signature help on the imported function did not show its "
                     f"signature: {imported_signature}"
+                )
+
+            extern_signature_uri = extern_signature_file.as_uri()
+            open_document(client, extern_signature_uri, EXTERN_SIGNATURE_SOURCE)
+            extern_signature = signature_help(
+                client, 37, extern_signature_uri, 2, 8
+            ).get("result")
+            if (
+                not extern_signature
+                or extern_signature["signatures"][0].get("label")
+                != "extern fn puts(s: string): void"
+                or [
+                    parameter.get("label")
+                    for parameter in extern_signature["signatures"][0].get(
+                        "parameters", []
+                    )
+                ]
+                != ["s: string"]
+                or extern_signature.get("activeParameter") != 0
+            ):
+                errors.append(
+                    "signature help on the extern function did not show its "
+                    f"signature: {extern_signature}"
                 )
         except TimeoutError as error:
             errors.append(str(error))
