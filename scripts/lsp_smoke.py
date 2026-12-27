@@ -7,8 +7,8 @@ speaks the same LSP handshake Zed does and checks the answers the extension
 depends on:
 
 - initialize advertises formatting, the quickfix code actions, hover,
-  definition, references, document symbols and signature help, with the
-  `initializationOptions` the extension forwards from
+  definition, references, document symbols, signature help and inlay hints,
+  with the `initializationOptions` the extension forwards from
   `lsp.tdm-lsp.initialization_options`;
 - `workspace/didChangeConfiguration`, which Zed sends with the workspace
   configuration the extension returns from `lsp.tdm-lsp.settings`, does not
@@ -36,7 +36,12 @@ depends on:
 - textDocument/signatureHelp shows the callee's signature and the active
   parameter inside a call — a local function, the innermost nested call, an
   imported function, an `extern` function and a function with no parameters —
-  and returns nothing outside a call or for a name that is not a function.
+  and returns nothing outside a call or for a name that is not a function;
+- textDocument/inlayHint returns parameter-name hints before each argument of
+  a call — a local function, nested calls, an imported function and an `extern`
+  function — skips a hint when the argument is already the parameter's name,
+  adds none to a declaration, an unknown callee or a non-function, and returns
+  only the hints in the requested range.
 
 tdm-lsp is read from $TDM_LSP or PATH, and tandem from $TANDEM_BIN or PATH.
 """
@@ -500,6 +505,8 @@ def main() -> int:
                             "signatureHelpProvider does not trigger on "
                             f"{trigger!r}: {signature_help_provider}"
                         )
+            if not capabilities.get("inlayHintProvider"):
+                errors.append("initialize did not advertise inlayHintProvider")
             client.send({"method": "initialized", "params": {}})
             client.send(
                 {
