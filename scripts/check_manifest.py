@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Check the manifest, the language config, the lockfile and the README.
+"""Check the manifest, the language config, the lockfile, the workflow and the README.
 
 Every claim the README makes about the tree is checked here: the docs status
-names the grammar commit extension.toml pins, the file table lists every file
-the extension ships, and the stale grammar-only wording is gone.
+names the grammar commit extension.toml pins and the tandem.nvim commit
+src/lib.rs pins for provisioning, the file table lists every file the extension
+ships, the CI workflow runs scripts/check.sh on push and pull_request with the
+same pins, and the stale grammar-only wording is gone.
 """
 
 from __future__ import annotations
