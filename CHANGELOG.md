@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.9.0
+
+- when the extension uses the provisioned `tdm-lsp` it runs `tandem --version`
+  (from `TANDEM_BIN` or `tandem` on the worktree's `PATH`) and refuses a
+  compiler that is not the Tandem 4.13.0 release the pinned server was written
+  for, naming both versions and how to use your own server; the check is
+  skipped when no compiler is found and when `TANDEM_LSP`, `tdm-lsp` on `PATH`
+  or `lsp.tdm-lsp.binary.path` supplies the server
+- `TANDEM_VERSION` pins the compiler release the extension's grammar, queries
+  and provisioned server are documented against; `extension.toml` declares the
+  `process:exec` capability for `<compiler> --version`
+- `scripts/check_manifest.py` checks `TANDEM_VERSION` against the README and
+  the workflow tag, the `process:exec` capability, and the README's version
+  check wording
+
 ## 0.8.0
 
 - the README now states what Zed does with `lsp.tdm-lsp.binary.path`: Zed
