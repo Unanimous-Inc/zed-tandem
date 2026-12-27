@@ -332,6 +332,8 @@
 (field_definition "?" @punctuation.delimiter)
 (parameter "?" @punctuation.delimiter)
 (interface_member "?" @punctuation.delimiter)
+; Interface method parameters take `?` before the name and `...` for rest.
+(interface_parameters "?" @punctuation.delimiter)
 
 ; After the bracket list on purpose: the `}` closing a `${...}` is a bracket
 ; token too, and the later capture wins.
