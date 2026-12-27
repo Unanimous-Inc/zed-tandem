@@ -6,8 +6,9 @@ settings and runs it; everything else is the server's contract. This script
 speaks the same LSP handshake Zed does and checks the answers the extension
 depends on:
 
-- initialize advertises formatting, with the `initializationOptions` the
-  extension forwards from `lsp.tdm-lsp.initialization_options`;
+- initialize advertises formatting and the quickfix code actions, with the
+  `initializationOptions` the extension forwards from
+  `lsp.tdm-lsp.initialization_options`;
 - `workspace/didChangeConfiguration`, which Zed sends with the workspace
   configuration the extension returns from `lsp.tdm-lsp.settings`, does not
   disturb the server;
@@ -16,7 +17,10 @@ depends on:
   didOpen, didChange to the buffer text, didSave (which refreshes diagnostics)
   and textDocument/formatting, which formats the buffer text Zed sends rather
   than the copy on disk;
-- formatting an already-formatted buffer returns no edit.
+- formatting an already-formatted buffer returns no edit;
+- textDocument/codeAction returns the unused-binding rename and the
+  missing-semicolon insert, a refactor-only request returns nothing, and
+  applying each edit and saving clears the diagnostic.
 
 tdm-lsp is read from $TDM_LSP or PATH, and tandem from $TANDEM_BIN or PATH.
 """
@@ -214,11 +218,13 @@ def main() -> int:
         saved = root / "save.tdm"
         formatted = root / "formatted.tdm"
         unused = root / "unused.tdm"
+        semicolon = root / "semicolon.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
         formatted.write_text(FORMATTED)
         unused.write_text(UNUSED_BINDING)
+        semicolon.write_text(MISSING_SEMICOLON)
 
         client = Client(lsp)
         try:
@@ -388,6 +394,66 @@ def main() -> int:
                         if cleared["params"]["diagnostics"]:
                             errors.append(
                                 "diagnostics remained after the unused-binding fix: "
+                                f"{cleared['params']['diagnostics']}"
+                            )
+
+            semicolon_uri = semicolon.as_uri()
+            semicolon_diagnostics = open_document(client, semicolon_uri, MISSING_SEMICOLON)
+            semicolon_error = next(
+                (
+                    diagnostic
+                    for diagnostic in semicolon_diagnostics
+                    if "Expected ';'" in diagnostic.get("message", "")
+                ),
+                None,
+            )
+            if semicolon_error is None:
+                errors.append(
+                    "semicolon.tdm did not publish the missing-semicolon error: "
+                    f"{semicolon_diagnostics}"
+                )
+            else:
+                reply = code_actions(client, 8, semicolon_uri, semicolon_error)
+                actions = reply.get("result") or []
+                if len(actions) != 1:
+                    errors.append(f"expected one quick fix for the missing semicolon: {actions}")
+                else:
+                    action = actions[0]
+                    if action.get("title") != "Insert ';' at the end of line 1":
+                        errors.append(
+                            f"unexpected semicolon quick fix title: {action.get('title')}"
+                        )
+                    edits = action.get("edit", {}).get("changes", {}).get(semicolon_uri, [])
+                    if len(edits) != 1 or edits[0].get("newText") != ";":
+                        errors.append(f"unexpected semicolon edit: {edits}")
+                    else:
+                        fixed = apply_edit(MISSING_SEMICOLON, edits[0])
+                        if fixed != FIXED_MISSING_SEMICOLON:
+                            errors.append(f"applying the semicolon fix gave {fixed!r}")
+                        semicolon.write_text(fixed)
+                        client.send(
+                            {
+                                "method": "textDocument/didChange",
+                                "params": {
+                                    "textDocument": {"uri": semicolon_uri, "version": 2},
+                                    "contentChanges": [{"text": fixed}],
+                                },
+                            }
+                        )
+                        client.send(
+                            {
+                                "method": "textDocument/didSave",
+                                "params": {"textDocument": {"uri": semicolon_uri}},
+                            }
+                        )
+                        cleared = client.wait_for(
+                            lambda m: m.get("method") == "textDocument/publishDiagnostics"
+                            and m.get("params", {}).get("uri") == semicolon_uri
+                            and not m.get("params", {}).get("diagnostics")
+                        )
+                        if cleared["params"]["diagnostics"]:
+                            errors.append(
+                                "diagnostics remained after the semicolon fix: "
                                 f"{cleared['params']['diagnostics']}"
                             )
         except TimeoutError as error:
