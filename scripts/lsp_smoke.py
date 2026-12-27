@@ -257,6 +257,10 @@ def main() -> int:
                     "codeActionProvider does not offer the quickfix kind: "
                     f"{code_action_provider}"
                 )
+            if not capabilities.get("hoverProvider"):
+                errors.append("initialize did not advertise hoverProvider")
+            if not capabilities.get("definitionProvider"):
+                errors.append("initialize did not advertise definitionProvider")
             client.send({"method": "initialized", "params": {}})
             client.send(
                 {
