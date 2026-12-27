@@ -74,20 +74,19 @@ impl ServerSettings {
         &self.arguments
     }
 
-    /// Builds the server command: the settings' arguments are appended after
-    /// the base arguments (the script path for the downloaded server) and
-    /// their environment overrides the shell environment.
+    /// Builds the server command from the extension's own resolution. Zed
+    /// applies `binary.arguments` (replacing the command's arguments) and
+    /// `binary.env` (merged over this environment) itself before spawning, so
+    /// the extension returns only its base arguments and environment.
     pub fn command(
         &self,
         command: String,
         base_args: Vec<String>,
         env: Vec<(String, String)>,
     ) -> zed::Command {
-        let mut args = base_args;
-        args.extend(self.arguments.iter().cloned());
         zed::Command {
             command,
-            args,
+            args: base_args,
             env: merge_env(env, &self.env),
         }
     }
@@ -145,7 +144,7 @@ mod tests {
     }
 
     #[test]
-    fn command_appends_arguments_after_the_base_arguments() {
+    fn command_leaves_settings_arguments_to_zed() {
         let settings = ServerSettings::from_json(r#"{"binary": {"arguments": ["--stdio"]}}"#);
         let command = settings.command(
             "/usr/bin/tdm-lsp".to_string(),
@@ -153,22 +152,19 @@ mod tests {
             vec![("PATH".to_string(), "/usr/bin".to_string())],
         );
         assert_eq!(command.command, "/usr/bin/tdm-lsp");
-        assert_eq!(command.args, vec!["--stdio"]);
+        assert!(command.args.is_empty());
         assert_eq!(command.env, vec![("PATH".to_string(), "/usr/bin".to_string())]);
     }
 
     #[test]
-    fn command_keeps_the_script_path_before_the_settings_arguments() {
+    fn command_keeps_the_base_arguments_when_settings_name_arguments() {
         let settings = ServerSettings::from_json(r#"{"binary": {"arguments": ["--verbose"]}}"#);
         let command = settings.command(
             "/opt/zed/node".to_string(),
             vec!["/work/tdm-lsp-1019a4e.mjs".to_string()],
             Vec::new(),
         );
-        assert_eq!(
-            command.args,
-            vec!["/work/tdm-lsp-1019a4e.mjs", "--verbose"]
-        );
+        assert_eq!(command.args, vec!["/work/tdm-lsp-1019a4e.mjs"]);
     }
 
     #[test]
