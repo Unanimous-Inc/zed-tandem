@@ -8,7 +8,9 @@ ships, the CI workflow runs scripts/check.sh on push and pull_request with the
 same pins, the CHANGELOG's newest entry names the manifest version, the
 lsp.tdm-lsp settings contract is implemented and documented, including the
 binary.path bypass and the binary.arguments replacement rules, the compiler
-version pin and its process:exec capability are checked, the smoke test
+version pin and its process:exec capability are checked, the publishing rules
+(the MIT license text, the extension id and name rules, no bundled server or
+build output, the README's submission checklist) are checked, the smoke test
 walks the format-on-save sequence, and the stale grammar-only wording is gone.
 """
 
@@ -371,6 +373,52 @@ def main() -> int:
             f"scripts/lsp_smoke.py does not exercise {method}",
         )
 
+    for phrase, why in (
+        (
+            "## Publishing",
+            "README must have a Publishing section with the submission checklist",
+        ),
+        (
+            "zed-industries/extensions",
+            "README must name the zed-industries/extensions repository for submission",
+        ),
+        (
+            "extensions/tandem",
+            "README must name the extensions/tandem submodule path",
+        ),
+        (
+            "pnpm sort-extensions",
+            "README must say to run pnpm sort-extensions on the submission PR",
+        ),
+        (
+            "Public repository",
+            "README must say the repository has to be public before submission",
+        ),
+        (
+            "One extension per PR",
+            "README must state the one-extension-per-PR rule",
+        ),
+        (
+            "Once the extension is in the registry",
+            "README must describe the registry install path",
+        ),
+    ):
+        check(phrase in readme, why)
+    submission = re.search(
+        r'\[tandem\]\s*\n\s*submodule = "extensions/tandem"\s*\n\s*version = "([^"]+)"',
+        readme,
+    )
+    check(
+        submission is not None,
+        "README must show the extensions.toml entry for the submission",
+    )
+    if submission:
+        check(
+            submission.group(1) == extension.get("version"),
+            f"README's extensions.toml entry is version {submission.group(1)}, "
+            f"but extension.toml is {extension.get('version')}",
+        )
+
     table = re.findall(r"^\| `([^`]+)` \|", readme, re.M)
     check(len(table) > 0, "README has no file table")
     for path in table:
@@ -389,6 +437,8 @@ def main() -> int:
         "Cargo.lock",
         ".github/workflows/ci.yml",
         "CHANGELOG.md",
+        "LICENSE",
+        "assets/",
     ):
         shipped.append(path)
     for path in shipped:
