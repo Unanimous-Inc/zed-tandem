@@ -14,6 +14,11 @@ const NODE_NAME: &str = "node";
 /// the README.
 const TANDEM_NVIM_REV: &str = "1019a4ef3b1b8c142be1716659a369a11da52739";
 
+/// The SHA-256 of `bin/tdm-lsp.mjs` at the pinned tandem.nvim commit. The
+/// extension refuses a download that does not match it, so a changed or
+/// truncated file cannot run as the server.
+const TANDEM_NVIM_SHA256: &str = "b270a1f1035d75fcc22d1102332fd26cb71f1e7ad8d2a6d33b9e2a8babbdd0aa";
+
 /// Tandem's language server is `tdm-lsp`, a small stdio server that asks the
 /// compiler for its diagnostics (`tandem check`, `tandem lint`) and its layout
 /// (`tandem fmt`). It ships with Unanimous-Inc/tandem.nvim's `bin/`, which
@@ -281,6 +286,17 @@ mod tests {
         assert!(
             TANDEM_NVIM_REV.chars().all(|c| c.is_ascii_hexdigit()),
             "{TANDEM_NVIM_REV}"
+        );
+    }
+
+    #[test]
+    fn the_server_digest_is_a_full_sha256() {
+        assert_eq!(TANDEM_NVIM_SHA256.len(), 64);
+        assert!(
+            TANDEM_NVIM_SHA256
+                .chars()
+                .all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c)),
+            "{TANDEM_NVIM_SHA256}"
         );
     }
 
