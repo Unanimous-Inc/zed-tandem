@@ -636,6 +636,12 @@ def main() -> int:
                     f"{parameter_references}"
                 )
 
+            unknown_references = references(client, 23, hover_uri, 5, 9).get("result")
+            if unknown_references is not None:
+                errors.append(
+                    f"references on an unknown name returned {unknown_references}"
+                )
+
             importing_uri = importing.as_uri()
             open_document(client, importing_uri, IMPORTING_SOURCE)
             area_hover = hover(client, 12, importing_uri, 2, 9).get("result")
