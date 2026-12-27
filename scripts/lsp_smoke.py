@@ -321,6 +321,14 @@ COMPLETION_NAMESPACE_SOURCE = (
 )
 COMPLETION_EXTERN_SOURCE = 'extern fn puts(s: string);\n'
 COMPLETION_NO_MATCH_SOURCE = 'const value = 1; // zz\n'
+LINK_SOURCE = (
+    'import { area } from "./lib/link_geometry.tdm";\n'
+    'println(area(2));\n'
+)
+LINK_IMPORTED_SOURCE = (
+    'export fn area(r: number): number { return r * r; }\n'
+    'export fn perimeter(r: number): number { return r * 2; }\n'
+)
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -612,6 +620,17 @@ def completion(
     return client.wait_for(lambda m: m.get("id") == request_id)
 
 
+def document_links(client: Client, request_id: int, uri: str) -> dict:
+    client.send(
+        {
+            "id": request_id,
+            "method": "textDocument/documentLink",
+            "params": {"textDocument": {"uri": uri}},
+        }
+    )
+    return client.wait_for(lambda m: m.get("id") == request_id)
+
+
 def completion_item(items: list[dict], label: str) -> dict | None:
     for item in items or []:
         if item.get("label") == label:
@@ -699,6 +718,8 @@ def main() -> int:
         completion_namespace_file = root / "completion_namespace.tdm"
         completion_extern_file = root / "completion_extern.tdm"
         completion_no_match_file = root / "completion_no_match.tdm"
+        link_file = root / "link.tdm"
+        link_geometry = root / "lib" / "link_geometry.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -759,6 +780,8 @@ def main() -> int:
         completion_namespace_file.write_text(COMPLETION_NAMESPACE_SOURCE)
         completion_extern_file.write_text(COMPLETION_EXTERN_SOURCE)
         completion_no_match_file.write_text(COMPLETION_NO_MATCH_SOURCE)
+        link_file.write_text(LINK_SOURCE)
+        link_geometry.write_text(LINK_IMPORTED_SOURCE)
 
         client = Client(lsp)
         try:
@@ -2312,6 +2335,26 @@ def main() -> int:
                     "completion with no matching prefix did not return an empty "
                     f"list: {no_match_completion}"
                 )
+
+            link_uri = link_file.as_uri()
+            open_document(client, link_uri, LINK_SOURCE)
+            named_links = document_links(client, 78, link_uri).get("result")
+            if not isinstance(named_links, list) or len(named_links) != 1:
+                errors.append(
+                    f"document links on a named import returned {named_links}"
+                )
+            else:
+                link = named_links[0]
+                if (
+                    link.get("range", {}).get("start") != {"line": 0, "character": 21}
+                    or link.get("range", {}).get("end") != {"line": 0, "character": 41}
+                    or link.get("target") != link_geometry.as_uri()
+                    or "./lib/link_geometry.tdm" not in link.get("tooltip", "")
+                ):
+                    errors.append(
+                        "document links on a named import did not link the source "
+                        f"string to the imported file: {link}"
+                    )
         except TimeoutError as error:
             errors.append(str(error))
         finally:
