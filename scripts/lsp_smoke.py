@@ -294,6 +294,13 @@ COMPLETION_SOURCE = (
     'fn add(a: number, b: number): number { return a + b; }\n'
     'const value = add(1, 2);\n'
 )
+COMPLETION_IMPORTED_SOURCE = 'export fn area(r: number): number { return r * r; }\n'
+COMPLETION_DEFAULT_SOURCE = 'export default fn version(): string { return "1"; }\n'
+COMPLETION_IMPORTING_SOURCE = (
+    'import { area as shape } from "./lib/completion_geometry.tdm";\n'
+    'import version from "./lib/completion_version.tdm";\n'
+    'println(shape(2));\n'
+)
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -663,6 +670,9 @@ def main() -> int:
         highlight_unknown_file = root / "highlight_unknown.tdm"
         highlight_namespace_file = root / "highlight_namespace.tdm"
         completion_file = root / "completion.tdm"
+        completion_geometry = root / "lib" / "completion_geometry.tdm"
+        completion_version = root / "lib" / "completion_version.tdm"
+        completion_importing_file = root / "completion_importing.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -714,6 +724,9 @@ def main() -> int:
         highlight_unknown_file.write_text(HIGHLIGHT_UNKNOWN_SOURCE)
         highlight_namespace_file.write_text(HIGHLIGHT_NAMESPACE_SOURCE)
         completion_file.write_text(COMPLETION_SOURCE)
+        completion_geometry.write_text(COMPLETION_IMPORTED_SOURCE)
+        completion_version.write_text(COMPLETION_DEFAULT_SOURCE)
+        completion_importing_file.write_text(COMPLETION_IMPORTING_SOURCE)
 
         client = Client(lsp)
         try:
@@ -2072,6 +2085,47 @@ def main() -> int:
                             "completion did not offer the parameter "
                             f"{parameter}: {parameter_item}"
                         )
+
+            completion_importing_uri = completion_importing_file.as_uri()
+            open_document(
+                client, completion_importing_uri, COMPLETION_IMPORTING_SOURCE
+            )
+            imported_completion = completion(
+                client, 70, completion_importing_uri, 2, 0
+            ).get("result")
+            if not isinstance(imported_completion, dict):
+                errors.append(
+                    f"completion with imports returned {imported_completion}"
+                )
+            else:
+                items = imported_completion.get("items", [])
+                shape_item = completion_item(items, "shape")
+                if (
+                    shape_item is None
+                    or shape_item.get("kind") != 3
+                    or shape_item.get("detail")
+                    != "from ./lib/completion_geometry.tdm"
+                ):
+                    errors.append(
+                        "completion did not offer the imported alias with its "
+                        f"source: {shape_item}"
+                    )
+                version_item = completion_item(items, "version")
+                if (
+                    version_item is None
+                    or version_item.get("kind") != 3
+                    or version_item.get("detail")
+                    != "from ./lib/completion_version.tdm"
+                ):
+                    errors.append(
+                        "completion did not offer the default import with its "
+                        f"source: {version_item}"
+                    )
+                if completion_item(items, "area") is not None:
+                    errors.append(
+                        "completion offered the imported name instead of the "
+                        f"local alias: {completion_item(items, 'area')}"
+                    )
         except TimeoutError as error:
             errors.append(str(error))
         finally:
