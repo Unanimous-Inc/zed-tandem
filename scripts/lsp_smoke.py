@@ -335,6 +335,7 @@ LINK_SEVERAL_SOURCE = (
     'import version from "./lib/link_version.tdm";\n'
     'import * as geo from "./lib/link_geometry.tdm";\n'
 )
+LINK_MISSING_SOURCE = 'import { x } from "./missing.tdm";\n'
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -728,6 +729,7 @@ def main() -> int:
         link_geometry = root / "lib" / "link_geometry.tdm"
         link_version = root / "lib" / "link_version.tdm"
         link_several_file = root / "link_several.tdm"
+        link_missing_file = root / "link_missing.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -792,6 +794,7 @@ def main() -> int:
         link_geometry.write_text(LINK_IMPORTED_SOURCE)
         link_version.write_text(LINK_DEFAULT_SOURCE)
         link_several_file.write_text(LINK_SEVERAL_SOURCE)
+        link_missing_file.write_text(LINK_MISSING_SOURCE)
 
         client = Client(lsp)
         try:
@@ -2387,6 +2390,26 @@ def main() -> int:
                     "document links did not link every import statement in order: "
                     f"{several_links}"
                 )
+
+            link_missing_uri = link_missing_file.as_uri()
+            open_document(client, link_missing_uri, LINK_MISSING_SOURCE)
+            missing_links = document_links(client, 80, link_missing_uri).get("result")
+            if not isinstance(missing_links, list) or len(missing_links) != 1:
+                errors.append(
+                    f"document links on a missing import returned {missing_links}"
+                )
+            else:
+                link = missing_links[0]
+                if (
+                    link.get("range", {}).get("start") != {"line": 0, "character": 18}
+                    or link.get("range", {}).get("end") != {"line": 0, "character": 33}
+                    or "target" in link
+                    or "./missing.tdm" not in link.get("tooltip", "")
+                ):
+                    errors.append(
+                        "document links on a missing import did not keep the range "
+                        f"and tooltip without a target: {link}"
+                    )
         except TimeoutError as error:
             errors.append(str(error))
         finally:
