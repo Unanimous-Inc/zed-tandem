@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.7.0
+
+- the extension honors Zed's `lsp.tdm-lsp` settings: `binary.path` names the
+  server and wins over `TANDEM_LSP`, `PATH` and the downloaded copy;
+  `binary.arguments` are appended to the server command; `binary.env` is merged
+  over the worktree's shell environment; `initialization_options` are sent in
+  `initialize`; and `settings` are returned as the server's workspace
+  configuration (Zed answers `workspace/configuration` with them and sends them
+  in `workspace/didChangeConfiguration`). Missing or malformed settings fall
+  back to no settings.
+- `src/settings.rs` carries the settings model and the merge rules, covered by
+  tests for parsing, blank and malformed entries, argument order and the
+  environment merge.
+- `scripts/lsp_smoke.py` walks the format-on-save sequence Zed runs with
+  `languages.Tandem.format_on_save` (didOpen, didChange, didSave, formatting the
+  buffer text rather than the copy on disk), sends the initialization options
+  and workspace configuration the extension forwards, and checks an
+  already-formatted buffer returns no edit.
+- the README documents the `lsp.tdm-lsp` settings and states that
+  format-on-save is Zed's per-language setting, which the extension cannot set.
+
 ## 0.6.0
 
 - the provisioned `tdm-lsp` is checked against the pinned SHA-256 of
