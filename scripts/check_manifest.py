@@ -139,7 +139,13 @@ def main() -> int:
     for phrase in STALE_PHRASES:
         check(phrase not in readme, f"README still says {phrase!r}")
 
-    for name in ("tdm-lsp", "TANDEM_LSP", "scripts/check.sh"):
+    for name in (
+        "tdm-lsp",
+        "TANDEM_LSP",
+        "scripts/check.sh",
+        "scripts/check_snippets.py",
+        "snippets/tandem.json",
+    ):
         check(name in readme, f"README does not mention {name}")
 
     table = re.findall(r"^\| `([^`]+)` \|", readme, re.M)
@@ -148,7 +154,7 @@ def main() -> int:
         check((ROOT / path).exists(), f"README table names {path}, which does not exist")
 
     shipped = []
-    for directory in ("src", "scripts", "languages/tdm", "tests"):
+    for directory in ("src", "scripts", "languages/tdm", "snippets", "tests"):
         shipped.extend(
             path.relative_to(ROOT).as_posix()
             for path in sorted((ROOT / directory).rglob("*"))
