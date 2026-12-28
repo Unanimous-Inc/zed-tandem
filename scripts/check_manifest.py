@@ -660,6 +660,14 @@ def main() -> int:
             "README must say what import path completion lists",
         ),
         (
+            "inside an import's braces",
+            "README must say completion lists the names an imported module exports",
+        ),
+        (
+            "the names the module exports",
+            "README must say what named-import completion lists",
+        ),
+        (
             "typeDefinitionProvider",
             "README must name the typeDefinitionProvider capability",
         ),
@@ -734,6 +742,10 @@ def main() -> int:
     check(
         "import path completion" in smoke,
         "scripts/lsp_smoke.py does not exercise import path completion",
+    )
+    check(
+        "import name completion" in smoke,
+        "scripts/lsp_smoke.py does not exercise named-import completion",
     )
     for method in (
         "initializationOptions",
