@@ -603,6 +603,30 @@ def main() -> int:
             "a run of adjacent line comments",
             "README must say the comment text object covers adjacent line comments",
         ),
+        (
+            "workspace/symbol",
+            "README must name workspace/symbol",
+        ),
+        (
+            "workspaceSymbolProvider",
+            "README must name the workspaceSymbolProvider capability",
+        ),
+        (
+            "go to symbol in project",
+            "README must say how to run a workspace symbol search in Zed",
+        ),
+        (
+            "cmd-t",
+            "README must name the macOS key for go to symbol in project",
+        ),
+        (
+            "ctrl-t",
+            "README must name the Linux key for go to symbol in project",
+        ),
+        (
+            "a declaration inside a function is not a workspace symbol",
+            "README must say a local declaration is not a workspace symbol",
+        ),
     ):
         check(phrase in readme_flat, why)
 
