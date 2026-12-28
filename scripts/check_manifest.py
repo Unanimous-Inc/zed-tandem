@@ -704,6 +704,10 @@ def main() -> int:
 
     smoke = (ROOT / "scripts/lsp_smoke.py").read_text()
     check(
+        "client/registerCapability" in smoke,
+        "scripts/lsp_smoke.py does not check the file watcher registration",
+    )
+    check(
         "member completion" in smoke,
         "scripts/lsp_smoke.py does not exercise member completion after a dot",
     )
