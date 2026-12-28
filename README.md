@@ -564,7 +564,10 @@ parts that live in this repository.
   (and nothing outside a call or for a non-function), inlay hints for a local
   call, nested calls, an imported function and an `extern` function (skipping
   an argument already named after its parameter, none for a declaration, an
-  unknown or non-function callee, and filtered by the requested range),
+  unknown or non-function callee, and filtered by the requested range), the
+  `semanticTokensProvider` legend (nine token types and the `declaration` and
+  `readonly` modifiers) and semantic tokens for a function declaration and its
+  call, a parameter and a `const`,
   prepareRename for a local binding and an unknown name, rename for a local
   binding, a function parameter, a named import in both files, an alias and a
   default import only in the current file, an invalid new name and an unknown
@@ -626,7 +629,7 @@ the gates.
 | `scripts/check_queries.py` | compiles every query against the pinned grammar and checks the captures on the sample |
 | `scripts/check_snippets.py` | validates the snippets file and parses every snippet body with the pinned grammar |
 | `scripts/grammar.py` | checks out and builds the pinned grammar for the query and snippet checks |
-| `scripts/lsp_smoke.py` | speaks LSP to `tdm-lsp` over stdio, including the format-on-save sequence, the quick fixes, hover, definition (and both on the member after a dot), type definitions, implementations, references, document symbols, signature help, inlay hints, rename, document highlights, completion (member completion after a dot, import path completion and named-import completion), document links, workspace symbols and the watched-file diagnostics refresh |
+| `scripts/lsp_smoke.py` | speaks LSP to `tdm-lsp` over stdio, including the format-on-save sequence, the quick fixes, hover, definition (and both on the member after a dot), type definitions, implementations, references, document symbols, signature help, inlay hints, semantic tokens, rename, document highlights, completion (member completion after a dot, import path completion and named-import completion), document links, workspace symbols and the watched-file diagnostics refresh |
 | `tests/sample.tdm` | the sample the query checks run against, covering the 4.13 and `38c8571` syntax |
 | `.github/workflows/ci.yml` | runs `scripts/check.sh` on push and pull requests |
 | `CHANGELOG.md` | what changed in each extension version |
