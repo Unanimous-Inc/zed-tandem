@@ -360,6 +360,19 @@ TYPE_IMPORT_SOURCE = (
     '  println(c);\n'
     '}\n'
 )
+IMPLEMENTATION_SOURCE = (
+    'interface Shape {\n'
+    '  area(): f64;\n'
+    '}\n'
+    'class Square implements Shape {\n'
+    '  side: f64;\n'
+    '  area(): f64 { return 0; }\n'
+    '}\n'
+    'class Circle implements Shape {\n'
+    '  radius: f64;\n'
+    '  area(): f64 { return 0; }\n'
+    '}\n'
+)
 TYPE_SOURCE = (
     'class Vec {\n'
     '  x: f64;\n'
@@ -626,6 +639,22 @@ def signature_help(
     return client.wait_for(lambda m: m.get("id") == request_id)
 
 
+def implementation(
+    client: Client, request_id: int, uri: str, line: int, character: int
+) -> dict:
+    client.send(
+        {
+            "id": request_id,
+            "method": "textDocument/implementation",
+            "params": {
+                "textDocument": {"uri": uri},
+                "position": {"line": line, "character": character},
+            },
+        }
+    )
+    return client.wait_for(lambda m: m.get("id") == request_id)
+
+
 def type_definition(
     client: Client, request_id: int, uri: str, line: int, character: int
 ) -> dict:
@@ -846,6 +875,7 @@ def main() -> int:
         link_pkg = root / "lib" / "link_pkg" / "index.tdm"
         link_directory_file = root / "link_directory.tdm"
         link_single_file = root / "link_single.tdm"
+        implementation_file = root / "implementation.tdm"
         type_import_lib = root / "lib" / "type_import_lib.tdm"
         type_import_file = root / "type_import.tdm"
         type_file = root / "type_definition.tdm"
@@ -926,6 +956,7 @@ def main() -> int:
         link_pkg.write_text(LINK_INDEX_SOURCE)
         link_directory_file.write_text(LINK_DIRECTORY_SOURCE)
         link_single_file.write_text(LINK_SINGLE_SOURCE)
+        implementation_file.write_text(IMPLEMENTATION_SOURCE)
         type_import_lib.write_text(TYPE_IMPORT_LIB_SOURCE)
         type_import_file.write_text(TYPE_IMPORT_SOURCE)
         type_file.write_text(TYPE_SOURCE)
@@ -972,6 +1003,8 @@ def main() -> int:
                 errors.append("initialize did not advertise definitionProvider")
             if not capabilities.get("typeDefinitionProvider"):
                 errors.append("initialize did not advertise typeDefinitionProvider")
+            if not capabilities.get("implementationProvider"):
+                errors.append("initialize did not advertise implementationProvider")
             if not capabilities.get("referencesProvider"):
                 errors.append("initialize did not advertise referencesProvider")
             if not capabilities.get("documentSymbolProvider"):
@@ -2725,6 +2758,54 @@ def main() -> int:
                             errors.append(
                                 f"member completion listed {label} as {item}"
                             )
+
+            implementation_uri = implementation_file.as_uri()
+            open_document(client, implementation_uri, IMPLEMENTATION_SOURCE)
+            interface_locations = implementation(
+                client, 97, implementation_uri, 0, 12
+            ).get("result")
+            if not isinstance(interface_locations, list) or len(interface_locations) != 2:
+                errors.append(
+                    "implementation for an interface did not list its two "
+                    f"classes: {interface_locations}"
+                )
+            else:
+                lines = sorted(
+                    location.get("range", {}).get("start", {}).get("line")
+                    for location in interface_locations
+                )
+                if lines != [3, 7]:
+                    errors.append(
+                        f"implementation for an interface returned {lines}"
+                    )
+
+            member_locations = implementation(
+                client, 98, implementation_uri, 1, 3
+            ).get("result")
+            if not isinstance(member_locations, list) or len(member_locations) != 2:
+                errors.append(
+                    "implementation for an interface member did not list its two "
+                    f"implementations: {member_locations}"
+                )
+            else:
+                member_lines = sorted(
+                    location.get("range", {}).get("start", {}).get("line")
+                    for location in member_locations
+                )
+                if member_lines != [5, 9]:
+                    errors.append(
+                        "implementation for an interface member returned "
+                        f"{member_lines}"
+                    )
+
+            no_implementation = implementation(
+                client, 99, implementation_uri, 5, 3
+            ).get("result")
+            if no_implementation is not None:
+                errors.append(
+                    "implementation outside an interface returned "
+                    f"{no_implementation}"
+                )
 
             type_uri = type_file.as_uri()
             open_document(client, type_uri, TYPE_SOURCE)
