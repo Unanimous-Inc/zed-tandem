@@ -511,8 +511,11 @@ parts that live in this repository.
   single-quoted import (and an empty list for a file with no imports and
   nothing for a missing file), workspace symbols for a declaration in another
   file, the query filter (case-insensitive), a local left out and a query that
-  matches nothing, and the initialization options and workspace
-  configuration the extension forwards. Needs `tdm-lsp` and `tandem` on `PATH`
+  matches nothing, member completion after a dot for a class's fields and
+  methods with their kinds, a prefix filter and an enum's members, and the
+  dot as a `completionProvider` trigger, and the initialization options and
+  workspace configuration the extension forwards. Needs `tdm-lsp` and `tandem`
+  on `PATH`
   (`TDM_LSP` and `TANDEM_BIN` override them).
 
 `scripts/grammar.py` is the shared helper the query and snippet checks use to
@@ -550,7 +553,7 @@ the gates.
 | `scripts/check_queries.py` | compiles every query against the pinned grammar and checks the captures on the sample |
 | `scripts/check_snippets.py` | validates the snippets file and parses every snippet body with the pinned grammar |
 | `scripts/grammar.py` | checks out and builds the pinned grammar for the query and snippet checks |
-| `scripts/lsp_smoke.py` | speaks LSP to `tdm-lsp` over stdio, including the format-on-save sequence, the quick fixes, hover, definition, references, document symbols, signature help, inlay hints, rename, document highlights, completion, document links and workspace symbols |
+| `scripts/lsp_smoke.py` | speaks LSP to `tdm-lsp` over stdio, including the format-on-save sequence, the quick fixes, hover, definition, references, document symbols, signature help, inlay hints, rename, document highlights, completion (and member completion after a dot), document links and workspace symbols |
 | `tests/sample.tdm` | the sample the query checks run against, covering the 4.13 and `38c8571` syntax |
 | `.github/workflows/ci.yml` | runs `scripts/check.sh` on push and pull requests |
 | `CHANGELOG.md` | what changed in each extension version |
