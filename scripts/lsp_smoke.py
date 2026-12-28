@@ -1082,6 +1082,13 @@ def main() -> int:
                     "completionProvider does not trigger on a dot: "
                     f"{completion_provider}"
                 )
+            elif isinstance(completion_provider, dict) and "/" not in completion_provider.get(
+                "triggerCharacters", []
+            ):
+                errors.append(
+                    "completionProvider does not trigger on a slash: "
+                    f"{completion_provider}"
+                )
             document_link_provider = capabilities.get("documentLinkProvider")
             if not document_link_provider:
                 errors.append("initialize did not advertise documentLinkProvider")
