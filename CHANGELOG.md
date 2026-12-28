@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.25.0
+
+- `tdm-lsp` now advertises `typeDefinitionProvider` and answers
+  `textDocument/typeDefinition` with the declaration of the type the symbol
+  under the cursor names: the annotation on a `let`/`const` or parameter, the
+  type a binding is built with (`new Type(...)`), or the class, interface,
+  enum or type alias itself, in the current file or the file an import names.
+  Zed's **go to type definition** (`cmd-f12` on macOS, `ctrl-f12` on Linux,
+  `g y` in Vim mode) jumps there; a name with no type does nothing
+- the provisioned server moves to tandem.nvim `f2be558`, which adds
+  `typeDefinitionProvider`; `TANDEM_NVIM_REV`, `TANDEM_NVIM_SHA256`, the CI
+  workflow and the README name the new commit
+- `scripts/lsp_smoke.py` checks `typeDefinitionProvider` and type definitions
+  for a local binding and a parameter (and nothing for an unknown name);
+  `scripts/check_manifest.py` requires the smoke test and the README to cover
+  them
+
 ## 0.24.0
 
 - `tdm-lsp` now completes the members of a type after a `.`: a class's or
