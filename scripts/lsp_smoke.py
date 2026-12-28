@@ -439,6 +439,10 @@ MEMBER_UNKNOWN_SOURCE = (
     '  println(v.missing);\n'
     '}\n'
 )
+IMPORT_PATH_SOURCE = (
+    'import { Circle } from "./lib/paths/\n'
+    'fn main(): void {}\n'
+)
 WORKSPACE_SYMBOLS_LIB_SOURCE = (
     'export fn perimeter(a: f64, b: f64): f64 {\n'
     '  return a + b;\n'
@@ -904,6 +908,10 @@ def main() -> int:
         member_prefix_file = root / "member_prefix.tdm"
         member_access_file = root / "member_access.tdm"
         member_unknown_file = root / "member_unknown.tdm"
+        import_path_file = root / "import_path.tdm"
+        import_path_lib = root / "lib" / "paths"
+        import_path_geometry = import_path_lib / "geometry.tdm"
+        import_path_colors = import_path_lib / "colors.tdm"
         workspace_symbols_lib = root / "lib" / "workspace_symbols_lib.tdm"
         workspace_symbols_app = root / "workspace_symbols.tdm"
         broken.write_text(BROKEN)
@@ -987,6 +995,10 @@ def main() -> int:
         member_prefix_file.write_text(MEMBER_PREFIX_SOURCE)
         member_access_file.write_text(MEMBER_ACCESS_SOURCE)
         member_unknown_file.write_text(MEMBER_UNKNOWN_SOURCE)
+        import_path_file.write_text(IMPORT_PATH_SOURCE)
+        import_path_lib.mkdir(parents=True, exist_ok=True)
+        import_path_geometry.write_text(IMPORTED_SOURCE)
+        import_path_colors.write_text('export const RED: number = 1;\n')
         workspace_symbols_lib.write_text(WORKSPACE_SYMBOLS_LIB_SOURCE)
         workspace_symbols_app.write_text(WORKSPACE_SYMBOLS_APP_SOURCE)
 
@@ -2999,6 +3011,35 @@ def main() -> int:
                         "member completion did not filter by the prefix after "
                         f"the dot: {prefix_items}"
                     )
+
+            import_path_uri = import_path_file.as_uri()
+            open_document(client, import_path_uri, IMPORT_PATH_SOURCE)
+            path_completion = completion(client, 105, import_path_uri, 0, 36).get(
+                "result"
+            )
+            if not isinstance(path_completion, dict):
+                errors.append(f"import path completion returned {path_completion}")
+            else:
+                path_items = path_completion.get("items", [])
+                path_labels = sorted(item.get("label") for item in path_items)
+                if path_labels != [
+                    "./lib/paths/colors.tdm",
+                    "./lib/paths/geometry.tdm",
+                ]:
+                    errors.append(
+                        f"import path completion returned {path_completion}"
+                    )
+                else:
+                    listed = completion_item(path_items, "./lib/paths/colors.tdm")
+                    if (
+                        listed is None
+                        or listed.get("kind") != 17
+                        or listed.get("textEdit", {}).get("newText")
+                        != "./lib/paths/colors.tdm"
+                    ):
+                        errors.append(
+                            f"import path completion listed a module as {listed}"
+                        )
         except TimeoutError as error:
             errors.append(str(error))
         finally:
