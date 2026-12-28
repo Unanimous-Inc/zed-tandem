@@ -514,8 +514,9 @@ parts that live in this repository.
   symbols with their kinds, ranges and parameter children (and for an empty and
   a missing file), type definitions for a local binding, a parameter and an
   imported type (and nothing for an unknown name), implementations for an
-  interface and an interface member (and nothing outside an interface),
-  signature help for a local call, the innermost nested call,
+  interface and an interface member (and nothing outside an interface), the
+  `.tdm` file watcher registration and diagnostics re-published on a watched
+  file change, signature help for a local call, the innermost nested call,
   an imported function, an `extern` function and a function with no parameters
   (and nothing outside a call or for a non-function), inlay hints for a local
   call, nested calls, an imported function and an `extern` function (skipping
@@ -578,7 +579,7 @@ the gates.
 | `scripts/check_queries.py` | compiles every query against the pinned grammar and checks the captures on the sample |
 | `scripts/check_snippets.py` | validates the snippets file and parses every snippet body with the pinned grammar |
 | `scripts/grammar.py` | checks out and builds the pinned grammar for the query and snippet checks |
-| `scripts/lsp_smoke.py` | speaks LSP to `tdm-lsp` over stdio, including the format-on-save sequence, the quick fixes, hover, definition, type definitions, implementations, references, document symbols, signature help, inlay hints, rename, document highlights, completion (and member completion after a dot), document links and workspace symbols |
+| `scripts/lsp_smoke.py` | speaks LSP to `tdm-lsp` over stdio, including the format-on-save sequence, the quick fixes, hover, definition, type definitions, implementations, references, document symbols, signature help, inlay hints, rename, document highlights, completion (and member completion after a dot), document links, workspace symbols and the watched-file diagnostics refresh |
 | `tests/sample.tdm` | the sample the query checks run against, covering the 4.13 and `38c8571` syntax |
 | `.github/workflows/ci.yml` | runs `scripts/check.sh` on push and pull requests |
 | `CHANGELOG.md` | what changed in each extension version |
