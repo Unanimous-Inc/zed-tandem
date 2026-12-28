@@ -3,9 +3,9 @@
 Tandem (`.tdm`) support for [Zed](https://zed.dev): syntax highlighting,
 brackets, folds, indentation, an outline, snippets, diagnostics, quick fixes,
 hover, go-to-definition, references, document symbols, signature help, inlay
-hints, rename, document highlights, completion, document links, a run button
-for `fn main`, Vim-mode text objects for functions, classes and comments, and
-formatting through `tdm-lsp`.
+hints, rename, document highlights, completion, document links, project symbol
+search, a run button for `fn main`, Vim-mode text objects for functions,
+classes and comments, and formatting through `tdm-lsp`.
 
 The tree-sitter grammar lives in
 [Unanimous-Inc/tandem-treesitter](https://github.com/Unanimous-Inc/tandem-treesitter)
