@@ -643,6 +643,30 @@ def main() -> int:
             "trigger character",
             "README must say the dot is a completion trigger character",
         ),
+        (
+            "typeDefinitionProvider",
+            "README must name the typeDefinitionProvider capability",
+        ),
+        (
+            "textDocument/typeDefinition",
+            "README must name textDocument/typeDefinition",
+        ),
+        (
+            "go to type definition",
+            "README must name the go to type definition action",
+        ),
+        (
+            "cmd-f12",
+            "README must name the macOS key for go to type definition",
+        ),
+        (
+            "ctrl-f12",
+            "README must name the Linux key for go to type definition",
+        ),
+        (
+            "the declaration of the type the symbol under the cursor names",
+            "README must say what a type definition jumps to",
+        ),
     ):
         check(phrase in readme_flat, why)
 
@@ -666,6 +690,7 @@ def main() -> int:
         "codeActionProvider",
         "textDocument/hover",
         "textDocument/definition",
+        "textDocument/typeDefinition",
         "textDocument/references",
         "textDocument/documentSymbol",
         "textDocument/signatureHelp",
@@ -678,6 +703,7 @@ def main() -> int:
         "workspace/symbol",
         "hoverProvider",
         "definitionProvider",
+        "typeDefinitionProvider",
         "referencesProvider",
         "documentSymbolProvider",
         "signatureHelpProvider",
