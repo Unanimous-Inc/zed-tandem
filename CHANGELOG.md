@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.22.0
+
+- the extension now ships `languages/tdm/textobjects.scm`, so Zed's Vim mode
+  has text objects for Tandem source: `a f` / `i f` select a function around /
+  inside (a `fn` declaration, a method, a function expression, an arrow
+  function with a block or expression body, and an `extern` declaration around
+  only), `a c` / `i c` select a class, an interface or an enum, and `g c`
+  selects a run of adjacent line comments or a block comment; text objects are
+  a Vim-mode feature in Zed v0.165 and later
+- `scripts/check_queries.py` compiles `textobjects.scm` against the pinned
+  grammar and checks the five captures land on the sample's text and lines
+  without a class being captured as a function or the other way round;
+  `scripts/check_manifest.py` requires `textobjects.scm` to exist and the
+  README to document the keys and what each text object selects
+
 ## 0.21.0
 
 - the grammar pin moves to tandem-treesitter `38c8571` (the parser audit and
@@ -15,6 +30,7 @@
   `queries/*.scm` against its parser: Zed prefers those when the checkout
   carries them, so a pin whose own queries do not compile breaks highlighting
   whatever the extension ships
+
 
 ## 0.20.0
 
