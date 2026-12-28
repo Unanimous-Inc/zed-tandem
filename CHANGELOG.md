@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.24.0
+
+- `tdm-lsp` now completes the members of a type after a `.`: a class's or
+  interface's fields and methods, or an enum's members, with their completion
+  kinds. The receiver's type comes from a `let`/`const` or parameter
+  annotation, a `new Type(...)`, or a class name used directly, in the current
+  file or imported from another; the name after the dot filters the list, and
+  `completionProvider` declares `.` as a trigger character so Zed asks for the
+  list as you type it
+- the provisioned server moves to tandem.nvim `de600f3`, which adds member
+  completion; `TANDEM_NVIM_REV`, `TANDEM_NVIM_SHA256`, the CI workflow and the
+  README name the new commit
+- `scripts/lsp_smoke.py` checks that `completionProvider` triggers on a dot and
+  that `textDocument/completion` after a dot lists a class's fields and
+  methods with their kinds and filters by the prefix; `scripts/check_manifest.py`
+  requires the smoke test and the README to cover them
+
 ## 0.23.0
 
 - `tdm-lsp` now advertises `workspaceSymbolProvider` and answers

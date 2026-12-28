@@ -348,6 +348,37 @@ LINK_EXTENSIONLESS_SOURCE = 'import { area } from "./lib/link_geometry";\n'
 LINK_DIRECTORY_SOURCE = 'import { area } from "./lib/link_pkg";\n'
 LINK_INDEX_SOURCE = 'export fn area(r: number): number { return r * r; }\n'
 LINK_SINGLE_SOURCE = "import { area } from './lib/link_geometry.tdm';\n"
+MEMBER_ENUM_SOURCE = (
+    'enum Color {\n'
+    '  Red = 1,\n'
+    '  Green,\n'
+    '}\n'
+    'fn main(): void {\n'
+    '  const c: Color = Color.Red;\n'
+    '  c.\n'
+    '}\n'
+)
+MEMBER_SOURCE = (
+    'class Vec {\n'
+    '  x: f64;\n'
+    '  y: f64;\n'
+    '  add(o: Vec): Vec { return this; }\n'
+    '}\n'
+    'fn main(): void {\n'
+    '  const v: Vec = new Vec();\n'
+    '  v.\n'
+    '}\n'
+)
+MEMBER_PREFIX_SOURCE = (
+    'class Vec {\n'
+    '  x: f64;\n'
+    '  add(o: Vec): Vec { return this; }\n'
+    '}\n'
+    'fn main(): void {\n'
+    '  const v: Vec = new Vec();\n'
+    '  v.a\n'
+    '}\n'
+)
 WORKSPACE_SYMBOLS_LIB_SOURCE = (
     'export fn perimeter(a: f64, b: f64): f64 {\n'
     '  return a + b;\n'
@@ -772,6 +803,9 @@ def main() -> int:
         link_pkg = root / "lib" / "link_pkg" / "index.tdm"
         link_directory_file = root / "link_directory.tdm"
         link_single_file = root / "link_single.tdm"
+        member_enum_file = root / "member_enum.tdm"
+        member_file = root / "member.tdm"
+        member_prefix_file = root / "member_prefix.tdm"
         workspace_symbols_lib = root / "lib" / "workspace_symbols_lib.tdm"
         workspace_symbols_app = root / "workspace_symbols.tdm"
         broken.write_text(BROKEN)
@@ -846,6 +880,9 @@ def main() -> int:
         link_pkg.write_text(LINK_INDEX_SOURCE)
         link_directory_file.write_text(LINK_DIRECTORY_SOURCE)
         link_single_file.write_text(LINK_SINGLE_SOURCE)
+        member_enum_file.write_text(MEMBER_ENUM_SOURCE)
+        member_file.write_text(MEMBER_SOURCE)
+        member_prefix_file.write_text(MEMBER_PREFIX_SOURCE)
         workspace_symbols_lib.write_text(WORKSPACE_SYMBOLS_LIB_SOURCE)
         workspace_symbols_app.write_text(WORKSPACE_SYMBOLS_APP_SOURCE)
 
@@ -921,8 +958,16 @@ def main() -> int:
                 errors.append(
                     "initialize did not advertise documentHighlightProvider"
                 )
-            if not capabilities.get("completionProvider"):
+            completion_provider = capabilities.get("completionProvider")
+            if not completion_provider:
                 errors.append("initialize did not advertise completionProvider")
+            elif isinstance(completion_provider, dict) and "." not in completion_provider.get(
+                "triggerCharacters", []
+            ):
+                errors.append(
+                    "completionProvider does not trigger on a dot: "
+                    f"{completion_provider}"
+                )
             document_link_provider = capabilities.get("documentLinkProvider")
             if not document_link_provider:
                 errors.append("initialize did not advertise documentLinkProvider")
@@ -2607,6 +2652,70 @@ def main() -> int:
                 errors.append(
                     f"workspace/symbol with no matching name returned {no_symbols}"
                 )
+
+            member_uri = member_file.as_uri()
+            open_document(client, member_uri, MEMBER_SOURCE)
+            member_completion = completion(client, 90, member_uri, 7, 4).get("result")
+            if not isinstance(member_completion, dict):
+                errors.append(
+                    f"member completion after a dot returned {member_completion}"
+                )
+            else:
+                member_items = member_completion.get("items", [])
+                labels = sorted(item.get("label") for item in member_items)
+                if labels != ["add", "x", "y"]:
+                    errors.append(
+                        f"member completion after a dot returned {member_items}"
+                    )
+                else:
+                    for label, kind in (("x", 5), ("y", 5), ("add", 2)):
+                        item = completion_item(member_items, label)
+                        if item is None or item.get("kind") != kind:
+                            errors.append(
+                                f"member completion listed {label} as {item}"
+                            )
+
+            member_enum_uri = member_enum_file.as_uri()
+            open_document(client, member_enum_uri, MEMBER_ENUM_SOURCE)
+            enum_completion = completion(client, 92, member_enum_uri, 6, 4).get(
+                "result"
+            )
+            if not isinstance(enum_completion, dict):
+                errors.append(
+                    f"enum member completion after a dot returned {enum_completion}"
+                )
+            else:
+                enum_items = enum_completion.get("items", [])
+                enum_labels = sorted(item.get("label") for item in enum_items)
+                if enum_labels != ["Green", "Red"]:
+                    errors.append(
+                        f"enum member completion after a dot returned {enum_items}"
+                    )
+                else:
+                    for label in ("Red", "Green"):
+                        item = completion_item(enum_items, label)
+                        if item is None or item.get("kind") != 20:
+                            errors.append(
+                                f"enum member completion listed {label} as {item}"
+                            )
+
+            member_prefix_uri = member_prefix_file.as_uri()
+            open_document(client, member_prefix_uri, MEMBER_PREFIX_SOURCE)
+            prefix_completion = completion(
+                client, 91, member_prefix_uri, 6, 5
+            ).get("result")
+            if not isinstance(prefix_completion, dict):
+                errors.append(
+                    "member completion with a prefix returned "
+                    f"{prefix_completion}"
+                )
+            else:
+                prefix_items = prefix_completion.get("items", [])
+                if [item.get("label") for item in prefix_items] != ["add"]:
+                    errors.append(
+                        "member completion did not filter by the prefix after "
+                        f"the dot: {prefix_items}"
+                    )
         except TimeoutError as error:
             errors.append(str(error))
         finally:

@@ -627,10 +627,30 @@ def main() -> int:
             "a declaration inside a function is not a workspace symbol",
             "README must say a local declaration is not a workspace symbol",
         ),
+        (
+            "members of the receiver's type",
+            "README must say a dot completes the receiver's members",
+        ),
+        (
+            "fields and methods",
+            "README must name the fields and methods a class or interface completes",
+        ),
+        (
+            "completionProvider",
+            "README must name the completionProvider capability",
+        ),
+        (
+            "trigger character",
+            "README must say the dot is a completion trigger character",
+        ),
     ):
         check(phrase in readme_flat, why)
 
     smoke = (ROOT / "scripts/lsp_smoke.py").read_text()
+    check(
+        "member completion" in smoke,
+        "scripts/lsp_smoke.py does not exercise member completion after a dot",
+    )
     for method in (
         "initializationOptions",
         "workspace/didChangeConfiguration",
