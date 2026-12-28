@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.23.0
+
+- `tdm-lsp` now advertises `workspaceSymbolProvider` and answers
+  `workspace/symbol` with every top-level declaration in the workspace's
+  `.tdm` files, so Zed's **go to symbol in project** (`cmd-t` on macOS,
+  `ctrl-t` on Linux) lists Tandem symbols: functions, `extern` functions,
+  classes, interfaces, enums, types and `let`/`const` bindings, each with its
+  kind and location; the query filters the names case-insensitively, an empty
+  query lists them all, a declaration inside a function is not a symbol, an
+  open buffer's text wins over the file on disk, and the walk skips
+  `node_modules`, `.git`, `target`, `dist`, `.venv` and `vendor`
+- the provisioned server moves to tandem.nvim `c948c13`, which adds
+  `workspaceSymbolProvider`; `TANDEM_NVIM_REV`, `TANDEM_NVIM_SHA256`, the CI
+  workflow and the README name the new commit
+- `scripts/lsp_smoke.py` checks `workspaceSymbolProvider` and workspace
+  symbols for a declaration in another file, the query filter, a local left
+  out and a query that matches nothing; `scripts/check_manifest.py` requires
+  the smoke test and the README to cover them
+
 ## 0.22.0
 
 - the extension now ships `languages/tdm/textobjects.scm`, so Zed's Vim mode
