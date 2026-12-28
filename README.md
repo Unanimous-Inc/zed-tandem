@@ -211,6 +211,16 @@ document links by default (`lsp_document_links` is `true`); hover the source
 string to see the tooltip and cmd-click it (ctrl-click on Linux) to open the
 imported file.
 
+`tdm-lsp` also answers `workspace/symbol` with every top-level declaration in
+every `.tdm` file under the workspace root: functions, `extern` functions,
+classes, interfaces, enums, types and `let`/`const` bindings, each as a name, a
+symbol kind and a location. The query filters the names case-insensitively and
+an empty query lists them all; a declaration inside a function is not a
+workspace symbol, an open buffer's text wins over the file on disk, and the
+walk skips `node_modules`, `.git`, `target`, `dist`, `.venv` and `vendor`.
+Zed's **`go to symbol in project`** action (`cmd-t` on macOS, `ctrl-t` on
+Linux) queries the server and lists those symbols.
+
 The extension also marks `fn main` as runnable: Zed shows a run button in the
 gutter next to it, and clicking it runs the task tagged `tandem-run`. Bind the
 tag to a task in your project's `.zed/tasks.json` (or the global
