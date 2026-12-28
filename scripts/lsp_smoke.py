@@ -25,7 +25,8 @@ depends on:
   applying each edit and saving clears the diagnostic;
 - textDocument/hover shows the declaration of the name under the cursor and
   textDocument/definition returns its location, in the same file and across
-  named and default imports;
+  named and default imports, and after a `.` both resolve the member on the
+  receiver's type, with nothing for a member the type does not declare;
 - textDocument/references returns the declaration and every use of the name
   under the cursor — a local binding, a function parameter, a function or a
   constant — in the same file and across imports, and nothing for an unknown
