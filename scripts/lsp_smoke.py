@@ -465,6 +465,14 @@ IMPORT_NAMES_LIB_SOURCE = (
     'export fn perimeter(r: f64): f64 { return 0.0; }\n'
     'const hidden: f64 = 1.0;\n'
 )
+IMPORT_NAMES_PREFIX_SOURCE = (
+    'import { Ci } from "./lib/exports.tdm";\n'
+    'fn main(): void {}\n'
+)
+IMPORT_NAMES_MISSING_SOURCE = (
+    'import { } from "./lib/nope.tdm";\n'
+    'fn main(): void {}\n'
+)
 WORKSPACE_SYMBOLS_LIB_SOURCE = (
     'export fn perimeter(a: f64, b: f64): f64 {\n'
     '  return a + b;\n'
@@ -934,6 +942,8 @@ def main() -> int:
         import_path_prefix_file = root / "import_path_prefix.tdm"
         import_path_missing_file = root / "import_path_missing.tdm"
         import_names_file = root / "import_names.tdm"
+        import_names_prefix_file = root / "import_names_prefix.tdm"
+        import_names_missing_file = root / "import_names_missing.tdm"
         import_names_lib = root / "lib" / "exports.tdm"
         import_path_lib = root / "lib" / "paths"
         import_path_geometry = import_path_lib / "geometry.tdm"
@@ -1025,6 +1035,8 @@ def main() -> int:
         import_path_prefix_file.write_text(IMPORT_PATH_PREFIX_SOURCE)
         import_path_missing_file.write_text(IMPORT_PATH_MISSING_SOURCE)
         import_names_file.write_text(IMPORT_NAMES_SOURCE)
+        import_names_prefix_file.write_text(IMPORT_NAMES_PREFIX_SOURCE)
+        import_names_missing_file.write_text(IMPORT_NAMES_MISSING_SOURCE)
         import_names_lib.write_text(IMPORT_NAMES_LIB_SOURCE)
         import_path_lib.mkdir(parents=True, exist_ok=True)
         import_path_geometry.write_text(IMPORTED_SOURCE)
@@ -3122,6 +3134,38 @@ def main() -> int:
                             errors.append(
                                 f"import name completion listed {label} as {item}"
                             )
+
+            import_names_prefix_uri = import_names_prefix_file.as_uri()
+            open_document(
+                client, import_names_prefix_uri, IMPORT_NAMES_PREFIX_SOURCE
+            )
+            names_prefix = completion(
+                client, 109, import_names_prefix_uri, 0, 11
+            ).get("result")
+            if not isinstance(names_prefix, dict):
+                errors.append(f"import name completion with a prefix returned {names_prefix}")
+            else:
+                prefix_names = [
+                    item.get("label") for item in names_prefix.get("items", [])
+                ]
+                if prefix_names != ["Circle"]:
+                    errors.append(
+                        "import name completion did not filter by the typed "
+                        f"prefix: {names_prefix}"
+                    )
+
+            import_names_missing_uri = import_names_missing_file.as_uri()
+            open_document(
+                client, import_names_missing_uri, IMPORT_NAMES_MISSING_SOURCE
+            )
+            names_missing = completion(
+                client, 110, import_names_missing_uri, 0, 9
+            ).get("result")
+            if not isinstance(names_missing, dict) or names_missing.get("items") != []:
+                errors.append(
+                    "import name completion for a module that does not exist "
+                    f"returned {names_missing}"
+                )
         except TimeoutError as error:
             errors.append(str(error))
         finally:
