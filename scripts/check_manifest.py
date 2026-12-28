@@ -652,6 +652,14 @@ def main() -> int:
             "README must say the dot is a completion trigger character",
         ),
         (
+            "inside an import source string",
+            "README must say completion lists import paths inside an import source string",
+        ),
+        (
+            "the `.tdm` files and folders of the directory the string names",
+            "README must say what import path completion lists",
+        ),
+        (
             "typeDefinitionProvider",
             "README must name the typeDefinitionProvider capability",
         ),
@@ -722,6 +730,10 @@ def main() -> int:
     check(
         "member after a dot" in smoke,
         "scripts/lsp_smoke.py does not exercise hover and definition on a member after a dot",
+    )
+    check(
+        "import path completion" in smoke,
+        "scripts/lsp_smoke.py does not exercise import path completion",
     )
     for method in (
         "initializationOptions",
