@@ -16,8 +16,8 @@ extension. The language is Tandem,
 
 **Docs status:** documents the extension against Tandem 4.13.0,
 tandem-treesitter at `38c8571` (the commit `extension.toml` pins) and
-tandem.nvim at `d6b0f47` (the commit `src/lib.rs` pins for provisioning),
-checked at `e5b419c`.
+tandem.nvim at `221c0a2` (the commit `src/lib.rs` pins for provisioning),
+checked at `3e208d7`.
 
 ## Install
 
@@ -62,13 +62,13 @@ The extension finds the server in this order:
 1. `TANDEM_LSP`, when it names a path.
 2. `tdm-lsp` on the worktree's `PATH`.
 3. Otherwise it downloads `bin/tdm-lsp.mjs` from tandem.nvim at the commit
-   `src/lib.rs` pins (`d6b0f47`) into its working directory, once per pinned
+   `src/lib.rs` pins (`221c0a2`) into its working directory, once per pinned
    commit, checks it against the pinned sha256, and runs it with Zed's Node (or
    `node` on `PATH`). The first start needs network access; a download that
    does not match the digest is refused and removed, and the log names both
    digests.
 
-The provisioned `tdm-lsp` is pinned to tandem.nvim `d6b0f47`, which was written
+The provisioned `tdm-lsp` is pinned to tandem.nvim `221c0a2`, which was written
 for Tandem 4.13.0. When the extension uses the downloaded copy it runs
 `tandem --version` (the compiler from `TANDEM_BIN`, or `tandem` on the
 worktree's `PATH`) and refuses a compiler that reports a different release,
@@ -123,6 +123,13 @@ the default export, and the hover names the file it came from. Run the
 **`editor: hover`** action (`cmd-k cmd-i` on macOS, `ctrl-k ctrl-i` on Linux)
 for hover and **`editor: go to definition`** (`f12` on both) for definition;
 both do nothing for a name with no declaration.
+
+After a `.`, hover and definition resolve the member on the type of the value
+before the dot: in `v.add(v)` the receiver `v` is typed by its annotation and
+`add` resolves to the member its class or interface declares, in the current
+file or in the file that type is imported from. The hover shows the member's
+declaration and names the imported file; a member the type does not declare
+does nothing.
 
 `tdm-lsp` advertises `typeDefinitionProvider` and answers
 `textDocument/typeDefinition`: the declaration of the type the symbol under the
@@ -461,7 +468,7 @@ parts that live in this repository.
     ```toml
     [tandem]
     submodule = "extensions/tandem"
-    version = "0.27.0"
+    version = "0.28.0"
     ```
 
   - Run `pnpm sort-extensions` so `extensions.toml` and `.gitmodules` are
@@ -509,7 +516,9 @@ parts that live in this repository.
   didChange, didSave, formatting the buffer text), the quick fixes for an
   unused binding and a missing semicolon (applied and re-checked), hover and
   definition in the same file and
-  across named and default imports, references for a local binding, a function
+  across named and default imports, hover and definition on the member after a
+  dot (and nothing for a member the type does not declare), references for a
+  local binding, a function
   parameter, an imported function and constant and an unknown name, document
   symbols with their kinds, ranges and parameter children (and for an empty and
   a missing file), type definitions for a local binding, a parameter and an
@@ -579,7 +588,7 @@ the gates.
 | `scripts/check_queries.py` | compiles every query against the pinned grammar and checks the captures on the sample |
 | `scripts/check_snippets.py` | validates the snippets file and parses every snippet body with the pinned grammar |
 | `scripts/grammar.py` | checks out and builds the pinned grammar for the query and snippet checks |
-| `scripts/lsp_smoke.py` | speaks LSP to `tdm-lsp` over stdio, including the format-on-save sequence, the quick fixes, hover, definition, type definitions, implementations, references, document symbols, signature help, inlay hints, rename, document highlights, completion (and member completion after a dot), document links, workspace symbols and the watched-file diagnostics refresh |
+| `scripts/lsp_smoke.py` | speaks LSP to `tdm-lsp` over stdio, including the format-on-save sequence, the quick fixes, hover, definition (and both on the member after a dot), type definitions, implementations, references, document symbols, signature help, inlay hints, rename, document highlights, completion (and member completion after a dot), document links, workspace symbols and the watched-file diagnostics refresh |
 | `tests/sample.tdm` | the sample the query checks run against, covering the 4.13 and `38c8571` syntax |
 | `.github/workflows/ci.yml` | runs `scripts/check.sh` on push and pull requests |
 | `CHANGELOG.md` | what changed in each extension version |

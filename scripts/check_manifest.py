@@ -412,6 +412,14 @@ def main() -> int:
             "README must say an imported name resolves to its declaration in the imported file",
         ),
         (
+            "resolve the member on the type of the value before the dot",
+            "README must say hover and definition resolve a member after a dot",
+        ),
+        (
+            "a member the type does not declare does nothing",
+            "README must say a member the type does not declare does nothing",
+        ),
+        (
             "editor: find all references",
             "README must say how to run references in Zed",
         ),
@@ -710,6 +718,10 @@ def main() -> int:
     check(
         "member completion" in smoke,
         "scripts/lsp_smoke.py does not exercise member completion after a dot",
+    )
+    check(
+        "member after a dot" in smoke,
+        "scripts/lsp_smoke.py does not exercise hover and definition on a member after a dot",
     )
     for method in (
         "initializationOptions",

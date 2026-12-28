@@ -48,7 +48,7 @@ jobs:
         run: |
           set -euo pipefail
           git clone --quiet https://github.com/Unanimous-Inc/tandem.nvim.git "$RUNNER_TEMP/tandem.nvim"
-          git -C "$RUNNER_TEMP/tandem.nvim" checkout --quiet d6b0f473256b25fb2bacfebe2200f36530a8e33b
+          git -C "$RUNNER_TEMP/tandem.nvim" checkout --quiet 221c0a24c0045e4dd92c2e4d67baf17325f1f41c
           install -D -m 755 "$RUNNER_TEMP/tandem.nvim/bin/tdm-lsp.mjs" "$RUNNER_TEMP/bin/tdm-lsp"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
