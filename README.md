@@ -119,6 +119,15 @@ the default export, and the hover names the file it came from. Run the
 for hover and **`editor: go to definition`** (`f12` on both) for definition;
 both do nothing for a name with no declaration.
 
+`tdm-lsp` advertises `typeDefinitionProvider` and answers
+`textDocument/typeDefinition`: the declaration of the type the symbol under the
+cursor names. A `let`/`const` or parameter takes its type from the annotation,
+an unannotated binding takes the type it is built with (`new Type(…)`), and a
+class, interface, enum or type alias names itself; the type may be declared in
+the current file or in the file an import names, and a name with no type does
+nothing. Run the **`editor: go to type definition`** action (`cmd-f12` on
+macOS, `ctrl-f12` on Linux; `g y` in Vim mode).
+
 `tdm-lsp` also answers references. Run the **`editor: find all references`**
 action (`alt-shift-f12` on both macOS and Linux) with the cursor on a name to
 list its declaration and every use — a local binding, a function parameter, a
