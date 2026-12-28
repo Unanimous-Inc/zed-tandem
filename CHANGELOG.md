@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.28.0
+
+- hover and go-to-definition now resolve a member after a `.`: the receiver's
+  type is read from its annotation and the member the type declares is found
+  in the current file or in the file that type is imported from, so `K` on
+  `add` in `v.add(v)` shows the member's declaration and `f12` jumps to it
+- the provisioned server moves to tandem.nvim `221c0a2`, which adds member
+  hover and definition; `TANDEM_NVIM_REV`, `TANDEM_NVIM_SHA256`, the CI
+  workflow and the README name the new commit
+- `scripts/lsp_smoke.py` checks hover and definition on a member after a dot
+  and that a member the type does not declare returns nothing;
+  `scripts/check_manifest.py` requires the smoke test and the README to cover
+  them
+
 ## 0.27.0
 
 - `tdm-lsp` now refreshes the diagnostics of every open document when any
