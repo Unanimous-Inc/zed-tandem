@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.29.0
+
+- completion inside an import source string lists the `.tdm` files and folders
+  of the directory the string names, relative to the importing file, and
+  replaces the string with the pick; what is typed after the last `/` filters
+  the list, a directory that does not exist shows nothing, and
+  `completionProvider` now triggers on `/` as well as `.`
+- the provisioned server moves to tandem.nvim `dfed72f`, which adds import
+  path completion; `TANDEM_NVIM_REV`, `TANDEM_NVIM_SHA256`, the CI workflow
+  and the README name the new commit
+- `scripts/lsp_smoke.py` checks import path completion for the files of a
+  named directory, a typed prefix and a missing directory, and that completion
+  triggers on a slash; `scripts/check_manifest.py` requires the smoke test and
+  the README to cover them
+
 ## 0.28.0
 
 - hover and go-to-definition now resolve a member after a `.`: the receiver's

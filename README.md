@@ -16,8 +16,8 @@ extension. The language is Tandem,
 
 **Docs status:** documents the extension against Tandem 4.13.0,
 tandem-treesitter at `38c8571` (the commit `extension.toml` pins) and
-tandem.nvim at `221c0a2` (the commit `src/lib.rs` pins for provisioning),
-checked at `3e208d7`.
+tandem.nvim at `dfed72f` (the commit `src/lib.rs` pins for provisioning),
+checked at `6b1dca3`.
 
 ## Install
 
@@ -62,13 +62,13 @@ The extension finds the server in this order:
 1. `TANDEM_LSP`, when it names a path.
 2. `tdm-lsp` on the worktree's `PATH`.
 3. Otherwise it downloads `bin/tdm-lsp.mjs` from tandem.nvim at the commit
-   `src/lib.rs` pins (`221c0a2`) into its working directory, once per pinned
+   `src/lib.rs` pins (`dfed72f`) into its working directory, once per pinned
    commit, checks it against the pinned sha256, and runs it with Zed's Node (or
    `node` on `PATH`). The first start needs network access; a download that
    does not match the digest is refused and removed, and the log names both
    digests.
 
-The provisioned `tdm-lsp` is pinned to tandem.nvim `221c0a2`, which was written
+The provisioned `tdm-lsp` is pinned to tandem.nvim `dfed72f`, which was written
 for Tandem 4.13.0. When the extension uses the downloaded copy it runs
 `tandem --version` (the compiler from `TANDEM_BIN`, or `tandem` on the
 worktree's `PATH`) and refuses a compiler that reports a different release,
@@ -235,8 +235,14 @@ or interface's fields and methods, or an enum's members. The receiver's type
 comes from its declaration — a `let`/`const` annotation, a parameter
 annotation, a `new Type(…)`, or a class name used directly — in the current
 file or imported from another, and the name after the dot filters the list.
-`completionProvider` declares `.` as a trigger character, so Zed asks for the
-list as you type the dot.
+`completionProvider` declares `.` and `/` as trigger characters, so Zed asks
+for the list as you type the dot and inside an import path.
+
+Inside an import source string (`import { Circle } from "./lib/…`) the list is
+the `.tdm` files and folders of the directory the string names, relative to
+the importing file: folders first with a trailing `/`, then the `.tdm` files,
+each item replacing the string's text. What is typed after the last `/`
+filters the list, and a directory that does not exist shows nothing.
 
 `tdm-lsp` also answers `textDocument/documentLink` for import statements: each
 import source string becomes a link to the imported file, resolving a missing
@@ -468,7 +474,7 @@ parts that live in this repository.
     ```toml
     [tandem]
     submodule = "extensions/tandem"
-    version = "0.28.0"
+    version = "0.29.0"
     ```
 
   - Run `pnpm sort-extensions` so `extensions.toml` and `.gitmodules` are
@@ -547,8 +553,10 @@ parts that live in this repository.
   nothing for a missing file), workspace symbols for a declaration in another
   file, the query filter (case-insensitive), a local left out and a query that
   matches nothing, member completion after a dot for a class's fields and
-  methods with their kinds, a prefix filter and an enum's members, and the
-  dot as a `completionProvider` trigger, and the initialization options and
+  methods with their kinds, a prefix filter and an enum's members, import path
+  completion inside an import source string (the `.tdm` files of the named
+  directory, a typed prefix and a directory that does not exist), the dot and
+  slash as `completionProvider` triggers, and the initialization options and
   workspace configuration the extension forwards. Needs `tdm-lsp` and `tandem`
   on `PATH`
   (`TDM_LSP` and `TANDEM_BIN` override them).
@@ -588,7 +596,7 @@ the gates.
 | `scripts/check_queries.py` | compiles every query against the pinned grammar and checks the captures on the sample |
 | `scripts/check_snippets.py` | validates the snippets file and parses every snippet body with the pinned grammar |
 | `scripts/grammar.py` | checks out and builds the pinned grammar for the query and snippet checks |
-| `scripts/lsp_smoke.py` | speaks LSP to `tdm-lsp` over stdio, including the format-on-save sequence, the quick fixes, hover, definition (and both on the member after a dot), type definitions, implementations, references, document symbols, signature help, inlay hints, rename, document highlights, completion (and member completion after a dot), document links, workspace symbols and the watched-file diagnostics refresh |
+| `scripts/lsp_smoke.py` | speaks LSP to `tdm-lsp` over stdio, including the format-on-save sequence, the quick fixes, hover, definition (and both on the member after a dot), type definitions, implementations, references, document symbols, signature help, inlay hints, rename, document highlights, completion (member completion after a dot and import path completion), document links, workspace symbols and the watched-file diagnostics refresh |
 | `tests/sample.tdm` | the sample the query checks run against, covering the 4.13 and `38c8571` syntax |
 | `.github/workflows/ci.yml` | runs `scripts/check.sh` on push and pull requests |
 | `CHANGELOG.md` | what changed in each extension version |

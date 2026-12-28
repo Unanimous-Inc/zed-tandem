@@ -60,7 +60,9 @@ depends on:
   line (the declaration signature, the import source or `keyword`); a scoped
   declaration wins on a name collision, items are filtered by the identifier
   prefix before the cursor, a missing file returns nothing and an unmatched
-  prefix returns an empty list;
+  prefix returns an empty list; inside an import source string it lists the
+  `.tdm` files of the directory the string names, filtered by the typed
+  prefix, with an empty list for a directory that does not exist;
 - textDocument/documentLink links each import source string to the imported
   file — resolving a missing `.tdm` extension and a directory `index.tdm` —
   with one link shared by several names imported from the same statement; an
@@ -438,6 +440,18 @@ MEMBER_UNKNOWN_SOURCE = (
     '  const v: Vec = new Vec();\n'
     '  println(v.missing);\n'
     '}\n'
+)
+IMPORT_PATH_SOURCE = (
+    'import { Circle } from "./lib/paths/\n'
+    'fn main(): void {}\n'
+)
+IMPORT_PATH_PREFIX_SOURCE = (
+    'import { Circle } from "./lib/paths/ge\n'
+    'fn main(): void {}\n'
+)
+IMPORT_PATH_MISSING_SOURCE = (
+    'import { Circle } from "./lib/nope/\n'
+    'fn main(): void {}\n'
 )
 WORKSPACE_SYMBOLS_LIB_SOURCE = (
     'export fn perimeter(a: f64, b: f64): f64 {\n'
@@ -904,6 +918,12 @@ def main() -> int:
         member_prefix_file = root / "member_prefix.tdm"
         member_access_file = root / "member_access.tdm"
         member_unknown_file = root / "member_unknown.tdm"
+        import_path_file = root / "import_path.tdm"
+        import_path_prefix_file = root / "import_path_prefix.tdm"
+        import_path_missing_file = root / "import_path_missing.tdm"
+        import_path_lib = root / "lib" / "paths"
+        import_path_geometry = import_path_lib / "geometry.tdm"
+        import_path_colors = import_path_lib / "colors.tdm"
         workspace_symbols_lib = root / "lib" / "workspace_symbols_lib.tdm"
         workspace_symbols_app = root / "workspace_symbols.tdm"
         broken.write_text(BROKEN)
@@ -987,6 +1007,12 @@ def main() -> int:
         member_prefix_file.write_text(MEMBER_PREFIX_SOURCE)
         member_access_file.write_text(MEMBER_ACCESS_SOURCE)
         member_unknown_file.write_text(MEMBER_UNKNOWN_SOURCE)
+        import_path_file.write_text(IMPORT_PATH_SOURCE)
+        import_path_prefix_file.write_text(IMPORT_PATH_PREFIX_SOURCE)
+        import_path_missing_file.write_text(IMPORT_PATH_MISSING_SOURCE)
+        import_path_lib.mkdir(parents=True, exist_ok=True)
+        import_path_geometry.write_text(IMPORTED_SOURCE)
+        import_path_colors.write_text('export const RED: number = 1;\n')
         workspace_symbols_lib.write_text(WORKSPACE_SYMBOLS_LIB_SOURCE)
         workspace_symbols_app.write_text(WORKSPACE_SYMBOLS_APP_SOURCE)
 
@@ -1080,6 +1106,13 @@ def main() -> int:
             ):
                 errors.append(
                     "completionProvider does not trigger on a dot: "
+                    f"{completion_provider}"
+                )
+            elif isinstance(completion_provider, dict) and "/" not in completion_provider.get(
+                "triggerCharacters", []
+            ):
+                errors.append(
+                    "completionProvider does not trigger on a slash: "
                     f"{completion_provider}"
                 )
             document_link_provider = capabilities.get("documentLinkProvider")
@@ -2992,6 +3025,65 @@ def main() -> int:
                         "member completion did not filter by the prefix after "
                         f"the dot: {prefix_items}"
                     )
+
+            import_path_uri = import_path_file.as_uri()
+            open_document(client, import_path_uri, IMPORT_PATH_SOURCE)
+            path_completion = completion(client, 105, import_path_uri, 0, 36).get(
+                "result"
+            )
+            if not isinstance(path_completion, dict):
+                errors.append(f"import path completion returned {path_completion}")
+            else:
+                path_items = path_completion.get("items", [])
+                path_labels = sorted(item.get("label") for item in path_items)
+                if path_labels != [
+                    "./lib/paths/colors.tdm",
+                    "./lib/paths/geometry.tdm",
+                ]:
+                    errors.append(
+                        f"import path completion returned {path_completion}"
+                    )
+                else:
+                    listed = completion_item(path_items, "./lib/paths/colors.tdm")
+                    if (
+                        listed is None
+                        or listed.get("kind") != 17
+                        or listed.get("textEdit", {}).get("newText")
+                        != "./lib/paths/colors.tdm"
+                    ):
+                        errors.append(
+                            f"import path completion listed a module as {listed}"
+                        )
+
+            import_path_prefix_uri = import_path_prefix_file.as_uri()
+            open_document(client, import_path_prefix_uri, IMPORT_PATH_PREFIX_SOURCE)
+            path_prefix = completion(
+                client, 106, import_path_prefix_uri, 0, 38
+            ).get("result")
+            if not isinstance(path_prefix, dict):
+                errors.append(f"import path completion with a prefix returned {path_prefix}")
+            else:
+                prefix_labels = [
+                    item.get("label") for item in path_prefix.get("items", [])
+                ]
+                if prefix_labels != ["./lib/paths/geometry.tdm"]:
+                    errors.append(
+                        "import path completion did not filter by the typed "
+                        f"prefix: {path_prefix}"
+                    )
+
+            import_path_missing_uri = import_path_missing_file.as_uri()
+            open_document(
+                client, import_path_missing_uri, IMPORT_PATH_MISSING_SOURCE
+            )
+            path_missing = completion(
+                client, 107, import_path_missing_uri, 0, 35
+            ).get("result")
+            if not isinstance(path_missing, dict) or path_missing.get("items") != []:
+                errors.append(
+                    "import path completion for a directory that does not "
+                    f"exist returned {path_missing}"
+                )
         except TimeoutError as error:
             errors.append(str(error))
         finally:
