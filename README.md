@@ -553,8 +553,10 @@ parts that live in this repository.
   nothing for a missing file), workspace symbols for a declaration in another
   file, the query filter (case-insensitive), a local left out and a query that
   matches nothing, member completion after a dot for a class's fields and
-  methods with their kinds, a prefix filter and an enum's members, and the
-  dot as a `completionProvider` trigger, and the initialization options and
+  methods with their kinds, a prefix filter and an enum's members, import path
+  completion inside an import source string (the `.tdm` files of the named
+  directory, a typed prefix and a directory that does not exist), the dot and
+  slash as `completionProvider` triggers, and the initialization options and
   workspace configuration the extension forwards. Needs `tdm-lsp` and `tandem`
   on `PATH`
   (`TDM_LSP` and `TANDEM_BIN` override them).
@@ -594,7 +596,7 @@ the gates.
 | `scripts/check_queries.py` | compiles every query against the pinned grammar and checks the captures on the sample |
 | `scripts/check_snippets.py` | validates the snippets file and parses every snippet body with the pinned grammar |
 | `scripts/grammar.py` | checks out and builds the pinned grammar for the query and snippet checks |
-| `scripts/lsp_smoke.py` | speaks LSP to `tdm-lsp` over stdio, including the format-on-save sequence, the quick fixes, hover, definition (and both on the member after a dot), type definitions, implementations, references, document symbols, signature help, inlay hints, rename, document highlights, completion (and member completion after a dot), document links, workspace symbols and the watched-file diagnostics refresh |
+| `scripts/lsp_smoke.py` | speaks LSP to `tdm-lsp` over stdio, including the format-on-save sequence, the quick fixes, hover, definition (and both on the member after a dot), type definitions, implementations, references, document symbols, signature help, inlay hints, rename, document highlights, completion (member completion after a dot and import path completion), document links, workspace symbols and the watched-file diagnostics refresh |
 | `tests/sample.tdm` | the sample the query checks run against, covering the 4.13 and `38c8571` syntax |
 | `.github/workflows/ci.yml` | runs `scripts/check.sh` on push and pull requests |
 | `CHANGELOG.md` | what changed in each extension version |
