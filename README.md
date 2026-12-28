@@ -97,9 +97,13 @@ Zed starts that binary directly and does not call the extension's command, so
 `TANDEM_BIN` is not added for you: put it in your shell environment or in
 `lsp.tdm-lsp.binary.env` (the example below does the latter).
 
-Diagnostics refresh when a file is opened and when it is saved. If the server
-cannot be found, downloaded or run, `zed: open log` shows the reason and the
-install hint.
+Diagnostics refresh when a file is opened, when it is saved, and when any other
+`.tdm` file in the workspace changes: the server asks Zed to watch `**/*.tdm`
+(`client/registerCapability` with `workspace/didChangeWatchedFiles`) and
+re-checks every open document when the client reports a change, so a file that
+imports the changed one does not keep stale diagnostics. If the server cannot
+be found, downloaded or run, `zed: open log` shows the reason and the install
+hint.
 
 `tdm-lsp` also offers quick fixes. With the cursor on an `unused-binding`
 warning, the code action renames the binding to `_name`; the compiler's lint
