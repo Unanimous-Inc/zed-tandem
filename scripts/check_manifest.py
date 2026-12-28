@@ -667,6 +667,22 @@ def main() -> int:
             "the declaration of the type the symbol under the cursor names",
             "README must say what a type definition jumps to",
         ),
+        (
+            "implementationProvider",
+            "README must name the implementationProvider capability",
+        ),
+        (
+            "textDocument/implementation",
+            "README must name textDocument/implementation",
+        ),
+        (
+            "go to implementation",
+            "README must name the go to implementation action",
+        ),
+        (
+            "the classes that declare `implements` with that interface",
+            "README must say what a go to implementation on an interface lists",
+        ),
     ):
         check(phrase in readme_flat, why)
 
@@ -691,6 +707,7 @@ def main() -> int:
         "textDocument/hover",
         "textDocument/definition",
         "textDocument/typeDefinition",
+        "textDocument/implementation",
         "textDocument/references",
         "textDocument/documentSymbol",
         "textDocument/signatureHelp",
@@ -704,6 +721,7 @@ def main() -> int:
         "hoverProvider",
         "definitionProvider",
         "typeDefinitionProvider",
+        "implementationProvider",
         "referencesProvider",
         "documentSymbolProvider",
         "signatureHelpProvider",
