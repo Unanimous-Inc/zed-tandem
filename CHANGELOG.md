@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.31.0
+
+- `tdm-lsp` advertises `semanticTokensProvider` and answers
+  `textDocument/semanticTokens/full`: every identifier is classified as the
+  declaration it names — a function, class, interface, enum, type, parameter or
+  variable — with `declaration` on the name at its declaration and `readonly` on
+  a `const`, a member after a `.` as a property, a namespace import as a
+  namespace, and nothing for a name the server cannot resolve. Zed's
+  `semantic_tokens` setting is off by default; the README gives the JSON to
+  turn it on
+- the provisioned server moves to tandem.nvim `b6d6c4f`, which adds semantic
+  tokens; `TANDEM_NVIM_REV`, `TANDEM_NVIM_SHA256`, the CI workflow and the
+  README name the new commit
+- `scripts/lsp_smoke.py` checks the `semanticTokensProvider` legend and the
+  tokens of a fixture (a function declaration and its call, a parameter and a
+  `const`); `scripts/check_manifest.py` requires the smoke test and the README
+  to cover them
+
 ## 0.30.0
 
 - completion inside an import's braces lists the names the imported module
