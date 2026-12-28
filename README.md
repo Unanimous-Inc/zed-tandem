@@ -516,7 +516,9 @@ parts that live in this repository.
   didChange, didSave, formatting the buffer text), the quick fixes for an
   unused binding and a missing semicolon (applied and re-checked), hover and
   definition in the same file and
-  across named and default imports, references for a local binding, a function
+  across named and default imports, hover and definition on the member after a
+  dot (and nothing for a member the type does not declare), references for a
+  local binding, a function
   parameter, an imported function and constant and an unknown name, document
   symbols with their kinds, ranges and parameter children (and for an empty and
   a missing file), type definitions for a local binding, a parameter and an
