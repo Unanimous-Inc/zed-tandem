@@ -4,7 +4,8 @@ Tandem (`.tdm`) support for [Zed](https://zed.dev): syntax highlighting,
 brackets, folds, indentation, an outline, snippets, diagnostics, quick fixes,
 hover, go-to-definition, references, document symbols, signature help, inlay
 hints, rename, document highlights, completion, document links, a run button
-for `fn main` and formatting through `tdm-lsp`.
+for `fn main`, Vim-mode text objects for functions, classes and comments, and
+formatting through `tdm-lsp`.
 
 The tree-sitter grammar lives in
 [Unanimous-Inc/tandem-treesitter](https://github.com/Unanimous-Inc/tandem-treesitter)
@@ -15,7 +16,7 @@ extension. The language is Tandem,
 **Docs status:** documents the extension against Tandem 4.13.0,
 tandem-treesitter at `38c8571` (the commit `extension.toml` pins) and
 tandem.nvim at `bad170e` (the commit `src/lib.rs` pins for provisioning),
-checked at `3da0349`.
+checked at `6c8568d`.
 
 ## Install
 
@@ -359,6 +360,21 @@ examples and benchmarks. Open the tandem checkout in Zed and run the
 **`task: spawn`** action; the tasks are documented in that repository's
 [docs/zed.md](https://github.com/Unanimous-Inc/tandem/blob/main/docs/zed.md).
 
+## Text objects
+
+`languages/tdm/textobjects.scm` defines the Vim-mode text objects for Tandem
+source (Zed v0.165 and later, Vim mode only):
+
+- `a f` / `i f` — around / inside a function: a `fn` declaration, a method, a
+  function expression, an arrow function with a block or expression body, and
+  an `extern` declaration (around only: it has no body)
+- `a c` / `i c` — around / inside a class: a class, an interface or an enum
+- `g c` — a comment: a run of adjacent line comments or a block comment
+
+Combine a text object with an operator (`d`, `c`, `y`) or `v` to select it.
+`scripts/check_queries.py` compiles the query against the pinned grammar and
+pins each capture to the text and line it lands on in `tests/sample.tdm`.
+
 ## Publishing
 
 The extension is submitted to the Zed registry by opening a pull request
@@ -404,7 +420,7 @@ parts that live in this repository.
     ```toml
     [tandem]
     submodule = "extensions/tandem"
-    version = "0.21.0"
+    version = "0.22.0"
     ```
 
   - Run `pnpm sort-extensions` so `extensions.toml` and `.gitmodules` are
@@ -438,8 +454,9 @@ parts that live in this repository.
   `extension.toml` pins, the pinned grammar's own `queries/*.scm` compile
   against its parser (Zed prefers those when the checkout carries them),
   `tests/sample.tdm` parses cleanly, the 4.13 and `38c8571` nodes are captured
-  by the text and the line they land on, and the runnable query captures
-  `fn main` and no other function. Needs the
+  by the text and the line they land on, the runnable query captures `fn main`
+  and no other function, and the text object query captures functions, classes
+  and comments without crossing the two. Needs the
   `tree-sitter` CLI (`TREE_SITTER` overrides the path) and either network access
   to clone the grammar or `TANDEM_TREESITTER_DIR` pointing at a checkout.
 - `scripts/check_snippets.py` — the snippets file is valid JSON in Zed's snippet
@@ -505,6 +522,7 @@ the gates.
 | `languages/tdm/folds.scm` | fold ranges, including `extern` and interface parameter lists |
 | `languages/tdm/outline.scm` | the outline panel and symbol search, including `extern` declarations |
 | `languages/tdm/runnables.scm` | marks `fn main` as runnable for Zed's inline run button, tagged `tandem-run` |
+| `languages/tdm/textobjects.scm` | Vim-mode text objects for functions, classes and comments |
 | `snippets/tandem.json` | the Tandem snippets Zed offers in completions |
 | `scripts/check.sh` | runs every gate below |
 | `scripts/check_manifest.py` | manifest, lockfile, language config, snippets registration, workflow pins and README checks |

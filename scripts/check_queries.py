@@ -47,6 +47,13 @@ REQUIRED_CAPTURES = {
     "folds": ("fold",),
     "outline": ("item", "name", "context"),
     "runnables": ("run",),
+    "textobjects": (
+        "function.around",
+        "function.inside",
+        "class.around",
+        "class.inside",
+        "comment.around",
+    ),
 }
 
 # Captures that must land on specific text in the sample. A capture name alone
@@ -77,6 +84,31 @@ REQUIRED_CAPTURE_TEXTS = {
     "runnables": {
         "run": ("main",),
     },
+    "textobjects": {
+        "function.around": (
+            "fn (): void {}",
+            "async fn (): void {}",
+            'extern "m" fn cos(radians: f64): f64;',
+            "(p: f64): f64 => p * 2",
+        ),
+        "function.inside": (
+            "return a + b;",
+            "this.name = v;",
+            "p * 2",
+        ),
+        "class.around": (
+            "class {}",
+            "abstract class {}",
+        ),
+        "class.inside": (
+            "area(): f64;",
+            "Red = 1",
+            "static count: f64 = 0;",
+        ),
+        "comment.around": (
+            "//! A sample that exercises the constructs the queries name.",
+        ),
+    },
 }
 
 # Captures that must land on a specific line of the sample, found by a marker
@@ -103,16 +135,30 @@ REQUIRED_CAPTURE_LINES = {
     "runnables": (
         ("run", "fn main()", "main"),
     ),
+    "textobjects": (
+        ("function.inside", "  return a + b;", "return a + b;"),
+        ("function.inside", "  this.name = v;", "this.name = v;"),
+        ("class.inside", "  area(): f64;", "area(): f64;"),
+        (
+            "comment.around",
+            "//! A sample",
+            "//! A sample that exercises the constructs the queries name.",
+        ),
+    ),
 }
 
 # Captures that must not appear on the sample: `?.` is punctuation, not an
-# operator.
+# operator, and a class is not a function text object or the other way round.
 FORBIDDEN_CAPTURE_TEXTS = {
     "highlights": {
         "operator": ("?.",),
     },
     "runnables": {
         "run": ("add", "dist", "fetchData"),
+    },
+    "textobjects": {
+        "function.around": ("class {}", "abstract class {}"),
+        "class.around": ("fn (): void {}", "async fn (): void {}"),
     },
 }
 
@@ -194,7 +240,15 @@ def main() -> int:
                 )
 
         sample_lines = SAMPLE.read_text().splitlines()
-        for name in ("highlights", "brackets", "indents", "folds", "outline", "runnables"):
+        for name in (
+            "highlights",
+            "brackets",
+            "indents",
+            "folds",
+            "outline",
+            "runnables",
+            "textobjects",
+        ):
             query = ROOT / f"languages/tdm/{name}.scm"
             compiled = run_query(grammar, query)
             if compiled.returncode != 0:

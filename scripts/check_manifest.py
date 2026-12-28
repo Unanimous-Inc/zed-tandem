@@ -25,7 +25,15 @@ import sys
 import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-QUERY_FILES = ("highlights", "brackets", "indents", "folds", "outline", "runnables")
+QUERY_FILES = (
+    "highlights",
+    "brackets",
+    "indents",
+    "folds",
+    "outline",
+    "runnables",
+    "textobjects",
+)
 STALE_PHRASES = (
     "not wired here yet",
     "grammar-only extension",
@@ -562,6 +570,38 @@ def main() -> int:
         (
             "tags",
             "README must show the task tags field",
+        ),
+        (
+            "textobjects.scm",
+            "README must name textobjects.scm",
+        ),
+        (
+            "Vim-mode text objects",
+            "README must say the text objects are for Vim mode",
+        ),
+        (
+            "`a f` / `i f`",
+            "README must name the function text object keys",
+        ),
+        (
+            "`a c` / `i c`",
+            "README must name the class text object keys",
+        ),
+        (
+            "`g c`",
+            "README must name the comment text object key",
+        ),
+        (
+            "around / inside a function",
+            "README must say the function text object selects around and inside",
+        ),
+        (
+            "around / inside a class",
+            "README must say the class text object selects around and inside",
+        ),
+        (
+            "a run of adjacent line comments",
+            "README must say the comment text object covers adjacent line comments",
         ),
     ):
         check(phrase in readme_flat, why)
