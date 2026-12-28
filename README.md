@@ -2,10 +2,10 @@
 
 Tandem (`.tdm`) support for [Zed](https://zed.dev): syntax highlighting,
 brackets, folds, indentation, an outline, snippets, diagnostics, quick fixes,
-hover, go-to-definition, references, document symbols, signature help, inlay
-hints, rename, document highlights, completion, document links, project symbol
-search, a run button for `fn main`, Vim-mode text objects for functions,
-classes and comments, and formatting through `tdm-lsp`.
+hover, go-to-definition, go-to-type-definition, references, document symbols,
+signature help, inlay hints, rename, document highlights, completion, document
+links, project symbol search, a run button for `fn main`, Vim-mode text objects
+for functions, classes and comments, and formatting through `tdm-lsp`.
 
 The tree-sitter grammar lives in
 [Unanimous-Inc/tandem-treesitter](https://github.com/Unanimous-Inc/tandem-treesitter)
@@ -15,8 +15,8 @@ extension. The language is Tandem,
 
 **Docs status:** documents the extension against Tandem 4.13.0,
 tandem-treesitter at `38c8571` (the commit `extension.toml` pins) and
-tandem.nvim at `de600f3` (the commit `src/lib.rs` pins for provisioning),
-checked at `c6f25ff`.
+tandem.nvim at `f2be558` (the commit `src/lib.rs` pins for provisioning),
+checked at `2414ee3`.
 
 ## Install
 
@@ -61,13 +61,13 @@ The extension finds the server in this order:
 1. `TANDEM_LSP`, when it names a path.
 2. `tdm-lsp` on the worktree's `PATH`.
 3. Otherwise it downloads `bin/tdm-lsp.mjs` from tandem.nvim at the commit
-   `src/lib.rs` pins (`de600f3`) into its working directory, once per pinned
+   `src/lib.rs` pins (`f2be558`) into its working directory, once per pinned
    commit, checks it against the pinned sha256, and runs it with Zed's Node (or
    `node` on `PATH`). The first start needs network access; a download that
    does not match the digest is refused and removed, and the log names both
    digests.
 
-The provisioned `tdm-lsp` is pinned to tandem.nvim `de600f3`, which was written
+The provisioned `tdm-lsp` is pinned to tandem.nvim `f2be558`, which was written
 for Tandem 4.13.0. When the extension uses the downloaded copy it runs
 `tandem --version` (the compiler from `TANDEM_BIN`, or `tandem` on the
 worktree's `PATH`) and refuses a compiler that reports a different release,
@@ -118,6 +118,15 @@ the default export, and the hover names the file it came from. Run the
 **`editor: hover`** action (`cmd-k cmd-i` on macOS, `ctrl-k ctrl-i` on Linux)
 for hover and **`editor: go to definition`** (`f12` on both) for definition;
 both do nothing for a name with no declaration.
+
+`tdm-lsp` advertises `typeDefinitionProvider` and answers
+`textDocument/typeDefinition`: the declaration of the type the symbol under the
+cursor names. A `let`/`const` or parameter takes its type from the annotation,
+an unannotated binding takes the type it is built with (`new Type(…)`), and a
+class, interface, enum or type alias names itself; the type may be declared in
+the current file or in the file an import names, and a name with no type does
+nothing. Run the **`editor: go to type definition`** action (`cmd-f12` on
+macOS, `ctrl-f12` on Linux; `g y` in Vim mode).
 
 `tdm-lsp` also answers references. Run the **`editor: find all references`**
 action (`alt-shift-f12` on both macOS and Linux) with the cursor on a name to
@@ -439,7 +448,7 @@ parts that live in this repository.
     ```toml
     [tandem]
     submodule = "extensions/tandem"
-    version = "0.24.0"
+    version = "0.25.0"
     ```
 
   - Run `pnpm sort-extensions` so `extensions.toml` and `.gitmodules` are
@@ -490,7 +499,8 @@ parts that live in this repository.
   across named and default imports, references for a local binding, a function
   parameter, an imported function and constant and an unknown name, document
   symbols with their kinds, ranges and parameter children (and for an empty and
-  a missing file), signature help for a local call, the innermost nested call,
+  a missing file), type definitions for a local binding and a parameter (and
+  nothing for an unknown name), signature help for a local call, the innermost nested call,
   an imported function, an `extern` function and a function with no parameters
   (and nothing outside a call or for a non-function), inlay hints for a local
   call, nested calls, an imported function and an `extern` function (skipping
@@ -553,7 +563,7 @@ the gates.
 | `scripts/check_queries.py` | compiles every query against the pinned grammar and checks the captures on the sample |
 | `scripts/check_snippets.py` | validates the snippets file and parses every snippet body with the pinned grammar |
 | `scripts/grammar.py` | checks out and builds the pinned grammar for the query and snippet checks |
-| `scripts/lsp_smoke.py` | speaks LSP to `tdm-lsp` over stdio, including the format-on-save sequence, the quick fixes, hover, definition, references, document symbols, signature help, inlay hints, rename, document highlights, completion (and member completion after a dot), document links and workspace symbols |
+| `scripts/lsp_smoke.py` | speaks LSP to `tdm-lsp` over stdio, including the format-on-save sequence, the quick fixes, hover, definition, type definitions, references, document symbols, signature help, inlay hints, rename, document highlights, completion (and member completion after a dot), document links and workspace symbols |
 | `tests/sample.tdm` | the sample the query checks run against, covering the 4.13 and `38c8571` syntax |
 | `.github/workflows/ci.yml` | runs `scripts/check.sh` on push and pull requests |
 | `CHANGELOG.md` | what changed in each extension version |
