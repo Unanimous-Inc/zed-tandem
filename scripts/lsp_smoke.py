@@ -65,6 +65,11 @@ depends on:
   prefix, with an empty list for a directory that does not exist; inside an
   import's braces it lists the names the module exports, with an empty list
   for a module that cannot be found;
+- textDocument/semanticTokens/full classifies the identifiers of the document
+  from a legend that names nine token types and the `declaration` and
+  `readonly` modifiers: a function's name at its declaration and at its call,
+  a parameter's name at its declaration and at its use, a `const` as a
+  readonly variable;
 - textDocument/documentLink links each import source string to the imported
   file — resolving a missing `.tdm` extension and a directory `index.tdm` —
   with one link shared by several names imported from the same statement; an
@@ -475,6 +480,13 @@ IMPORT_NAMES_MISSING_SOURCE = (
     'import { } from "./lib/nope.tdm";\n'
     'fn main(): void {}\n'
 )
+SEMANTIC_SOURCE = (
+    'fn add(a: number, b: number): number {\n'
+    '  return a + b;\n'
+    '}\n'
+    'const PI: number = 3.14;\n'
+    'println(add(PI, PI));\n'
+)
 WORKSPACE_SYMBOLS_LIB_SOURCE = (
     'export fn perimeter(a: f64, b: f64): f64 {\n'
     '  return a + b;\n'
@@ -833,6 +845,36 @@ def document_links(client: Client, request_id: int, uri: str) -> dict:
     return client.wait_for(lambda m: m.get("id") == request_id)
 
 
+def semantic_tokens(client: Client, request_id: int, uri: str) -> dict:
+    client.send(
+        {
+            "id": request_id,
+            "method": "textDocument/semanticTokens/full",
+            "params": {"textDocument": {"uri": uri}},
+        }
+    )
+    return client.wait_for(lambda m: m.get("id") == request_id)
+
+
+def decode_semantic_tokens(data: list[int], types: list[str]) -> dict:
+    tokens = {}
+    line = 0
+    character = 0
+    for index in range(0, len(data), 5):
+        delta_line, delta_start, length, token_type, modifiers = data[
+            index : index + 5
+        ]
+        line += delta_line
+        character = character + delta_start if delta_line == 0 else delta_start
+        name = types[token_type] if token_type < len(types) else str(token_type)
+        tokens[(line, character)] = {
+            "length": length,
+            "type": name,
+            "modifiers": modifiers,
+        }
+    return tokens
+
+
 def completion_item(items: list[dict], label: str) -> dict | None:
     for item in items or []:
         if item.get("label") == label:
@@ -946,6 +988,7 @@ def main() -> int:
         import_names_file = root / "import_names.tdm"
         import_names_prefix_file = root / "import_names_prefix.tdm"
         import_names_missing_file = root / "import_names_missing.tdm"
+        semantic_file = root / "semantic.tdm"
         import_names_lib = root / "lib" / "exports.tdm"
         import_path_lib = root / "lib" / "paths"
         import_path_geometry = import_path_lib / "geometry.tdm"
@@ -1039,6 +1082,7 @@ def main() -> int:
         import_names_file.write_text(IMPORT_NAMES_SOURCE)
         import_names_prefix_file.write_text(IMPORT_NAMES_PREFIX_SOURCE)
         import_names_missing_file.write_text(IMPORT_NAMES_MISSING_SOURCE)
+        semantic_file.write_text(SEMANTIC_SOURCE)
         import_names_lib.write_text(IMPORT_NAMES_LIB_SOURCE)
         import_path_lib.mkdir(parents=True, exist_ok=True)
         import_path_geometry.write_text(IMPORTED_SOURCE)
@@ -1068,6 +1112,11 @@ def main() -> int:
             )
             initialized = client.wait_for(lambda m: m.get("id") == 1)
             capabilities = initialized.get("result", {}).get("capabilities", {})
+            semantic_token_types = (
+                capabilities.get("semanticTokensProvider", {})
+                .get("legend", {})
+                .get("tokenTypes", [])
+            )
             if not capabilities.get("documentFormattingProvider"):
                 errors.append(
                     "initialize did not advertise documentFormattingProvider with "
@@ -1128,6 +1177,40 @@ def main() -> int:
                 errors.append(
                     "initialize did not advertise documentHighlightProvider"
                 )
+            semantic_tokens_provider = capabilities.get("semanticTokensProvider")
+            if not semantic_tokens_provider:
+                errors.append("initialize did not advertise semanticTokensProvider")
+            else:
+                legend = semantic_tokens_provider.get("legend", {})
+                token_types = legend.get("tokenTypes", [])
+                token_modifiers = legend.get("tokenModifiers", [])
+                for name in (
+                    "namespace",
+                    "class",
+                    "enum",
+                    "interface",
+                    "type",
+                    "function",
+                    "property",
+                    "parameter",
+                    "variable",
+                ):
+                    if name not in token_types:
+                        errors.append(
+                            "semanticTokensProvider legend is missing "
+                            f"{name}: {semantic_tokens_provider}"
+                        )
+                for name in ("declaration", "readonly"):
+                    if name not in token_modifiers:
+                        errors.append(
+                            "semanticTokensProvider legend is missing the "
+                            f"{name} modifier: {semantic_tokens_provider}"
+                        )
+                if semantic_tokens_provider.get("full") is not True:
+                    errors.append(
+                        "semanticTokensProvider does not answer a full "
+                        f"request: {semantic_tokens_provider}"
+                    )
             completion_provider = capabilities.get("completionProvider")
             if not completion_provider:
                 errors.append("initialize did not advertise completionProvider")
@@ -3168,6 +3251,33 @@ def main() -> int:
                     "import name completion for a module that does not exist "
                     f"returned {names_missing}"
                 )
+
+            semantic_uri = semantic_file.as_uri()
+            open_document(client, semantic_uri, SEMANTIC_SOURCE)
+            semantic_response = semantic_tokens(client, 111, semantic_uri).get(
+                "result"
+            )
+            if not isinstance(semantic_response, dict):
+                errors.append(f"semanticTokens/full returned {semantic_response}")
+            else:
+                decoded = decode_semantic_tokens(
+                    semantic_response.get("data", []), semantic_token_types
+                )
+                expected_tokens = {
+                    (0, 3): {"length": 3, "type": "function", "modifiers": 1},
+                    (0, 7): {"length": 1, "type": "parameter", "modifiers": 1},
+                    (1, 9): {"length": 1, "type": "parameter", "modifiers": 0},
+                    (3, 6): {"length": 2, "type": "variable", "modifiers": 3},
+                    (4, 8): {"length": 3, "type": "function", "modifiers": 0},
+                    (4, 12): {"length": 2, "type": "variable", "modifiers": 0},
+                }
+                for position, expected in expected_tokens.items():
+                    token = decoded.get(position)
+                    if token != expected:
+                        errors.append(
+                            f"semantic token at {position[0]}:{position[1]} is "
+                            f"{token}, expected {expected}"
+                        )
         except TimeoutError as error:
             errors.append(str(error))
         finally:

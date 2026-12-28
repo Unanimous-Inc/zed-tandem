@@ -472,6 +472,18 @@ def main() -> int:
             "README must name the show_parameter_hints setting",
         ),
         (
+            "semanticTokensProvider",
+            "README must name the semanticTokensProvider capability",
+        ),
+        (
+            "textDocument/semanticTokens/full",
+            "README must name textDocument/semanticTokens/full",
+        ),
+        (
+            "semantic_tokens",
+            "README must say which setting turns semantic tokens on in Zed",
+        ),
+        (
             "parameter-name hints",
             "README must say the server returns parameter-name hints",
         ),
@@ -783,6 +795,8 @@ def main() -> int:
         "documentSymbolProvider",
         "signatureHelpProvider",
         "inlayHintProvider",
+        "semanticTokensProvider",
+        "textDocument/semanticTokens/full",
         "renameProvider",
         "documentHighlightProvider",
         "completionProvider",
