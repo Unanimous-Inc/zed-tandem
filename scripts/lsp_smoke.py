@@ -2830,6 +2830,24 @@ def main() -> int:
                     f"{no_implementation}"
                 )
 
+            client.send(
+                {
+                    "method": "workspace/didChangeWatchedFiles",
+                    "params": {
+                        "changes": [{"uri": implementation_uri, "type": 2}]
+                    },
+                }
+            )
+            refreshed = client.wait_for(
+                lambda m: m.get("method") == "textDocument/publishDiagnostics"
+                and m.get("params", {}).get("uri") == implementation_uri
+            )
+            if "diagnostics" not in refreshed.get("params", {}):
+                errors.append(
+                    "a watched file change did not re-publish diagnostics: "
+                    f"{refreshed}"
+                )
+
             type_uri = type_file.as_uri()
             open_document(client, type_uri, TYPE_SOURCE)
             local_type = type_definition(client, 93, type_uri, 10, 8).get("result")
