@@ -348,6 +348,16 @@ LINK_EXTENSIONLESS_SOURCE = 'import { area } from "./lib/link_geometry";\n'
 LINK_DIRECTORY_SOURCE = 'import { area } from "./lib/link_pkg";\n'
 LINK_INDEX_SOURCE = 'export fn area(r: number): number { return r * r; }\n'
 LINK_SINGLE_SOURCE = "import { area } from './lib/link_geometry.tdm';\n"
+MEMBER_ENUM_SOURCE = (
+    'enum Color {\n'
+    '  Red = 1,\n'
+    '  Green,\n'
+    '}\n'
+    'fn main(): void {\n'
+    '  const c: Color = Color.Red;\n'
+    '  c.\n'
+    '}\n'
+)
 MEMBER_SOURCE = (
     'class Vec {\n'
     '  x: f64;\n'
@@ -793,6 +803,7 @@ def main() -> int:
         link_pkg = root / "lib" / "link_pkg" / "index.tdm"
         link_directory_file = root / "link_directory.tdm"
         link_single_file = root / "link_single.tdm"
+        member_enum_file = root / "member_enum.tdm"
         member_file = root / "member.tdm"
         member_prefix_file = root / "member_prefix.tdm"
         workspace_symbols_lib = root / "lib" / "workspace_symbols_lib.tdm"
@@ -869,6 +880,7 @@ def main() -> int:
         link_pkg.write_text(LINK_INDEX_SOURCE)
         link_directory_file.write_text(LINK_DIRECTORY_SOURCE)
         link_single_file.write_text(LINK_SINGLE_SOURCE)
+        member_enum_file.write_text(MEMBER_ENUM_SOURCE)
         member_file.write_text(MEMBER_SOURCE)
         member_prefix_file.write_text(MEMBER_PREFIX_SOURCE)
         workspace_symbols_lib.write_text(WORKSPACE_SYMBOLS_LIB_SOURCE)
@@ -2661,6 +2673,30 @@ def main() -> int:
                         if item is None or item.get("kind") != kind:
                             errors.append(
                                 f"member completion listed {label} as {item}"
+                            )
+
+            member_enum_uri = member_enum_file.as_uri()
+            open_document(client, member_enum_uri, MEMBER_ENUM_SOURCE)
+            enum_completion = completion(client, 92, member_enum_uri, 6, 4).get(
+                "result"
+            )
+            if not isinstance(enum_completion, dict):
+                errors.append(
+                    f"enum member completion after a dot returned {enum_completion}"
+                )
+            else:
+                enum_items = enum_completion.get("items", [])
+                enum_labels = sorted(item.get("label") for item in enum_items)
+                if enum_labels != ["Green", "Red"]:
+                    errors.append(
+                        f"enum member completion after a dot returned {enum_items}"
+                    )
+                else:
+                    for label in ("Red", "Green"):
+                        item = completion_item(enum_items, label)
+                        if item is None or item.get("kind") != 20:
+                            errors.append(
+                                f"enum member completion listed {label} as {item}"
                             )
 
             member_prefix_uri = member_prefix_file.as_uri()
