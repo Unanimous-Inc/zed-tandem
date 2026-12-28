@@ -683,6 +683,10 @@ def main() -> int:
             "the classes that declare `implements` with that interface",
             "README must say what a go to implementation on an interface lists",
         ),
+        (
+            "`g I` in Vim mode",
+            "README must name the Vim-mode key for go to implementation",
+        ),
     ):
         check(phrase in readme_flat, why)
 
