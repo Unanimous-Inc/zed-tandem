@@ -235,8 +235,14 @@ or interface's fields and methods, or an enum's members. The receiver's type
 comes from its declaration — a `let`/`const` annotation, a parameter
 annotation, a `new Type(…)`, or a class name used directly — in the current
 file or imported from another, and the name after the dot filters the list.
-`completionProvider` declares `.` as a trigger character, so Zed asks for the
-list as you type the dot.
+`completionProvider` declares `.` and `/` as trigger characters, so Zed asks
+for the list as you type the dot and inside an import path.
+
+Inside an import source string (`import { Circle } from "./lib/…`) the list is
+the `.tdm` files and folders of the directory the string names, relative to
+the importing file: folders first with a trailing `/`, then the `.tdm` files,
+each item replacing the string's text. What is typed after the last `/`
+filters the list, and a directory that does not exist shows nothing.
 
 `tdm-lsp` also answers `textDocument/documentLink` for import statements: each
 import source string becomes a link to the imported file, resolving a missing
