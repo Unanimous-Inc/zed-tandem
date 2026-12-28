@@ -3,9 +3,9 @@
 Tandem (`.tdm`) support for [Zed](https://zed.dev): syntax highlighting,
 brackets, folds, indentation, an outline, snippets, diagnostics, quick fixes,
 hover, go-to-definition, references, document symbols, signature help, inlay
-hints, rename, document highlights, completion, document links, a run button
-for `fn main`, Vim-mode text objects for functions, classes and comments, and
-formatting through `tdm-lsp`.
+hints, rename, document highlights, completion, document links, project symbol
+search, a run button for `fn main`, Vim-mode text objects for functions,
+classes and comments, and formatting through `tdm-lsp`.
 
 The tree-sitter grammar lives in
 [Unanimous-Inc/tandem-treesitter](https://github.com/Unanimous-Inc/tandem-treesitter)
@@ -15,8 +15,8 @@ extension. The language is Tandem,
 
 **Docs status:** documents the extension against Tandem 4.13.0,
 tandem-treesitter at `38c8571` (the commit `extension.toml` pins) and
-tandem.nvim at `bad170e` (the commit `src/lib.rs` pins for provisioning),
-checked at `6c8568d`.
+tandem.nvim at `c948c13` (the commit `src/lib.rs` pins for provisioning),
+checked at `72023b8`.
 
 ## Install
 
@@ -61,13 +61,13 @@ The extension finds the server in this order:
 1. `TANDEM_LSP`, when it names a path.
 2. `tdm-lsp` on the worktree's `PATH`.
 3. Otherwise it downloads `bin/tdm-lsp.mjs` from tandem.nvim at the commit
-   `src/lib.rs` pins (`bad170e`) into its working directory, once per pinned
+   `src/lib.rs` pins (`c948c13`) into its working directory, once per pinned
    commit, checks it against the pinned sha256, and runs it with Zed's Node (or
    `node` on `PATH`). The first start needs network access; a download that
    does not match the digest is refused and removed, and the log names both
    digests.
 
-The provisioned `tdm-lsp` is pinned to tandem.nvim `bad170e`, which was written
+The provisioned `tdm-lsp` is pinned to tandem.nvim `c948c13`, which was written
 for Tandem 4.13.0. When the extension uses the downloaded copy it runs
 `tandem --version` (the compiler from `TANDEM_BIN`, or `tandem` on the
 worktree's `PATH`) and refuses a compiler that reports a different release,
@@ -210,6 +210,17 @@ an empty list, and a missing file returns nothing. Zed queries and displays
 document links by default (`lsp_document_links` is `true`); hover the source
 string to see the tooltip and cmd-click it (ctrl-click on Linux) to open the
 imported file.
+
+`tdm-lsp` advertises `workspaceSymbolProvider` and answers `workspace/symbol`
+with every top-level declaration in every `.tdm` file under the workspace
+root: functions, `extern` functions, classes, interfaces, enums, types and
+`let`/`const` bindings, each as a name, a symbol kind and a location. The query
+filters the names case-insensitively and an empty query lists them all; a
+declaration inside a function is not a workspace symbol, an open buffer's text
+wins over the file on disk, and the walk skips `node_modules`, `.git`,
+`target`, `dist`, `.venv` and `vendor`.
+Zed's **`go to symbol in project`** action (`cmd-t` on macOS, `ctrl-t` on
+Linux) queries the server and lists those symbols.
 
 The extension also marks `fn main` as runnable: Zed shows a run button in the
 gutter next to it, and clicking it runs the task tagged `tandem-run`. Bind the
@@ -420,7 +431,7 @@ parts that live in this repository.
     ```toml
     [tandem]
     submodule = "extensions/tandem"
-    version = "0.22.0"
+    version = "0.23.0"
     ```
 
   - Run `pnpm sort-extensions` so `extensions.toml` and `.gitmodules` are
@@ -490,7 +501,9 @@ parts that live in this repository.
   links for a named import, every import statement in order, a missing target,
   a shared source, an extensionless import, a directory index and a
   single-quoted import (and an empty list for a file with no imports and
-  nothing for a missing file), and the initialization options and workspace
+  nothing for a missing file), workspace symbols for a declaration in another
+  file, the query filter (case-insensitive), a local left out and a query that
+  matches nothing, and the initialization options and workspace
   configuration the extension forwards. Needs `tdm-lsp` and `tandem` on `PATH`
   (`TDM_LSP` and `TANDEM_BIN` override them).
 
@@ -529,7 +542,7 @@ the gates.
 | `scripts/check_queries.py` | compiles every query against the pinned grammar and checks the captures on the sample |
 | `scripts/check_snippets.py` | validates the snippets file and parses every snippet body with the pinned grammar |
 | `scripts/grammar.py` | checks out and builds the pinned grammar for the query and snippet checks |
-| `scripts/lsp_smoke.py` | speaks LSP to `tdm-lsp` over stdio, including the format-on-save sequence, the quick fixes, hover, definition, references, document symbols, signature help, inlay hints, rename, document highlights, completion and document links |
+| `scripts/lsp_smoke.py` | speaks LSP to `tdm-lsp` over stdio, including the format-on-save sequence, the quick fixes, hover, definition, references, document symbols, signature help, inlay hints, rename, document highlights, completion, document links and workspace symbols |
 | `tests/sample.tdm` | the sample the query checks run against, covering the 4.13 and `38c8571` syntax |
 | `.github/workflows/ci.yml` | runs `scripts/check.sh` on push and pull requests |
 | `CHANGELOG.md` | what changed in each extension version |

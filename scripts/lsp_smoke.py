@@ -348,6 +348,19 @@ LINK_EXTENSIONLESS_SOURCE = 'import { area } from "./lib/link_geometry";\n'
 LINK_DIRECTORY_SOURCE = 'import { area } from "./lib/link_pkg";\n'
 LINK_INDEX_SOURCE = 'export fn area(r: number): number { return r * r; }\n'
 LINK_SINGLE_SOURCE = "import { area } from './lib/link_geometry.tdm';\n"
+WORKSPACE_SYMBOLS_LIB_SOURCE = (
+    'export fn perimeter(a: f64, b: f64): f64 {\n'
+    '  return a + b;\n'
+    '}\n'
+    'export const SCALE: f64 = 2.0;\n'
+)
+WORKSPACE_SYMBOLS_APP_SOURCE = (
+    'import { perimeter } from "./lib/workspace_symbols_lib.tdm";\n'
+    'fn run(): void {\n'
+    '  const local = perimeter(1.0, 2.0);\n'
+    '}\n'
+    'class Widget { x: f64; }\n'
+)
 INITIALIZATION_OPTIONS = {"format_on_save": True}
 WORKSPACE_SETTINGS = {"tandem": {"lint": True}}
 
@@ -555,6 +568,17 @@ def signature_help(
     return client.wait_for(lambda m: m.get("id") == request_id)
 
 
+def workspace_symbols(client: Client, request_id: int, query: str) -> dict:
+    client.send(
+        {
+            "id": request_id,
+            "method": "workspace/symbol",
+            "params": {"query": query},
+        }
+    )
+    return client.wait_for(lambda m: m.get("id") == request_id)
+
+
 def inlay_hints(client: Client, request_id: int, uri: str, range: dict) -> dict:
     client.send(
         {
@@ -748,6 +772,8 @@ def main() -> int:
         link_pkg = root / "lib" / "link_pkg" / "index.tdm"
         link_directory_file = root / "link_directory.tdm"
         link_single_file = root / "link_single.tdm"
+        workspace_symbols_lib = root / "lib" / "workspace_symbols_lib.tdm"
+        workspace_symbols_app = root / "workspace_symbols.tdm"
         broken.write_text(BROKEN)
         unformatted.write_text(UNFORMATTED)
         saved.write_text(SAVED_ON_DISK)
@@ -820,6 +846,8 @@ def main() -> int:
         link_pkg.write_text(LINK_INDEX_SOURCE)
         link_directory_file.write_text(LINK_DIRECTORY_SOURCE)
         link_single_file.write_text(LINK_SINGLE_SOURCE)
+        workspace_symbols_lib.write_text(WORKSPACE_SYMBOLS_LIB_SOURCE)
+        workspace_symbols_app.write_text(WORKSPACE_SYMBOLS_APP_SOURCE)
 
         client = Client(lsp)
         try:
@@ -860,6 +888,8 @@ def main() -> int:
                 errors.append("initialize did not advertise referencesProvider")
             if not capabilities.get("documentSymbolProvider"):
                 errors.append("initialize did not advertise documentSymbolProvider")
+            if not capabilities.get("workspaceSymbolProvider"):
+                errors.append("initialize did not advertise workspaceSymbolProvider")
             signature_help_provider = capabilities.get("signatureHelpProvider")
             if not signature_help_provider:
                 errors.append("initialize did not advertise signatureHelpProvider")
@@ -2532,6 +2562,51 @@ def main() -> int:
                         "document links did not link a single-quoted import: "
                         f"{link}"
                     )
+
+            ws_app_uri = workspace_symbols_app.as_uri()
+            open_document(client, ws_app_uri, WORKSPACE_SYMBOLS_APP_SOURCE)
+            all_symbols = workspace_symbols(client, 87, "").get("result")
+            if not isinstance(all_symbols, list):
+                errors.append(f"workspace/symbol returned {all_symbols}")
+            else:
+                by_name = {symbol.get("name"): symbol for symbol in all_symbols}
+                for name, kind, uri in (
+                    ("perimeter", 12, workspace_symbols_lib.as_uri()),
+                    ("SCALE", 14, workspace_symbols_lib.as_uri()),
+                    ("run", 12, ws_app_uri),
+                    ("Widget", 5, ws_app_uri),
+                ):
+                    symbol = by_name.get(name)
+                    if symbol is None:
+                        errors.append(
+                            f"workspace/symbol did not list {name}: {all_symbols}"
+                        )
+                    elif (
+                        symbol.get("kind") != kind
+                        or symbol.get("location", {}).get("uri") != uri
+                    ):
+                        errors.append(f"workspace/symbol listed {name} as {symbol}")
+                if "local" in by_name:
+                    errors.append(
+                        "workspace/symbol listed a declaration inside a function: "
+                        f"{by_name['local']}"
+                    )
+
+            filtered_symbols = workspace_symbols(client, 88, "widg").get("result")
+            filtered_names = [
+                symbol.get("name") for symbol in filtered_symbols or []
+            ]
+            if filtered_names != ["Widget"]:
+                errors.append(
+                    "workspace/symbol did not filter the names by the query: "
+                    f"{filtered_symbols}"
+                )
+
+            no_symbols = workspace_symbols(client, 89, "zzzz").get("result")
+            if no_symbols != []:
+                errors.append(
+                    f"workspace/symbol with no matching name returned {no_symbols}"
+                )
         except TimeoutError as error:
             errors.append(str(error))
         finally:
