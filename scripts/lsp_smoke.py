@@ -65,6 +65,11 @@ depends on:
   prefix, with an empty list for a directory that does not exist; inside an
   import's braces it lists the names the module exports, with an empty list
   for a module that cannot be found;
+- textDocument/semanticTokens/full classifies the identifiers of the document
+  from a legend that names nine token types and the `declaration` and
+  `readonly` modifiers: a function's name at its declaration and at its call,
+  a parameter's name at its declaration and at its use, a `const` as a
+  readonly variable;
 - textDocument/documentLink links each import source string to the imported
   file — resolving a missing `.tdm` extension and a directory `index.tdm` —
   with one link shared by several names imported from the same statement; an
