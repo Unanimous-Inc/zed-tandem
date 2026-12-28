@@ -244,6 +244,13 @@ the importing file: folders first with a trailing `/`, then the `.tdm` files,
 each item replacing the string's text. What is typed after the last `/`
 filters the list, and a directory that does not exist shows nothing.
 
+Inside an import's braces (`import { … } from "./lib/geometry.tdm"`) the list
+is the names the module exports — its functions, classes, interfaces, enums,
+types and `let`/`const` bindings marked `export` — each with its kind and
+signature. A declaration the module does not export is not offered, the name
+typed after the brace or the last comma filters the list, and a module that
+cannot be found shows nothing.
+
 `tdm-lsp` also answers `textDocument/documentLink` for import statements: each
 import source string becomes a link to the imported file, resolving a missing
 `.tdm` extension and a directory `index.tdm`. Several names imported from the
