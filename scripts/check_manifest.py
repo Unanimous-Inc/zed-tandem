@@ -631,6 +631,7 @@ def main() -> int:
         "textDocument/documentHighlight",
         "textDocument/completion",
         "textDocument/documentLink",
+        "workspace/symbol",
         "hoverProvider",
         "definitionProvider",
         "referencesProvider",
@@ -641,6 +642,7 @@ def main() -> int:
         "documentHighlightProvider",
         "completionProvider",
         "documentLinkProvider",
+        "workspaceSymbolProvider",
     ):
         check(
             f'"{method}"' in smoke,
