@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.26.0
+
+- `tdm-lsp` now advertises `implementationProvider` and answers
+  `textDocument/implementation`: on an interface's name it lists the classes
+  that declare `implements` with that interface, and on an interface member it
+  lists each implementing class's member of the same name. Only the current
+  file is searched; a name outside an interface, or an interface nobody
+  implements, does nothing. Zed's **go to implementation** (`g I` in Vim mode)
+  runs it
+- the provisioned server moves to tandem.nvim `02cb291`, which adds
+  `implementationProvider`; `TANDEM_NVIM_REV`, `TANDEM_NVIM_SHA256`, the CI
+  workflow and the README name the new commit
+- `scripts/lsp_smoke.py` checks `implementationProvider` and implementations
+  for an interface and an interface member (and nothing outside an interface);
+  `scripts/check_manifest.py` requires the smoke test and the README to cover
+  them
+
 ## 0.25.0
 
 - `tdm-lsp` now advertises `typeDefinitionProvider` and answers
