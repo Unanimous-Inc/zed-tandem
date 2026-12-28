@@ -129,6 +129,14 @@ the current file or in the file an import names, and a name with no type does
 nothing. Run the **`editor: go to type definition`** action (`cmd-f12` on
 macOS, `ctrl-f12` on Linux; `g y` in Vim mode).
 
+`tdm-lsp` advertises `implementationProvider` and answers
+`textDocument/implementation`: with the cursor on an interface's name it lists
+the classes that declare `implements` with that interface, and on an interface
+member it lists each implementing class's member of the same name. Only the
+current file is searched; a name outside an interface, or an interface nobody
+implements, does nothing. Run the **`editor: go to implementation`** action
+(`g I` in Vim mode).
+
 `tdm-lsp` also answers references. Run the **`editor: find all references`**
 action (`alt-shift-f12` on both macOS and Linux) with the cursor on a name to
 list its declaration and every use — a local binding, a function parameter, a
