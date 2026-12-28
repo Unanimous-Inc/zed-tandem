@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.27.0
+
+- `tdm-lsp` now refreshes the diagnostics of every open document when any
+  `.tdm` file in the workspace changes: on `initialize` it asks Zed to watch
+  `**/*.tdm` (`client/registerCapability` with
+  `workspace/didChangeWatchedFiles`) and on a watched-file change it re-runs
+  `tandem check` and `tandem lint` for each open document, so a file that
+  imports the changed one no longer keeps stale diagnostics
+- the provisioned server moves to tandem.nvim `d6b0f47`, which adds the
+  watched-file refresh; `TANDEM_NVIM_REV`, `TANDEM_NVIM_SHA256`, the CI
+  workflow and the README name the new commit
+- `scripts/lsp_smoke.py` checks the `.tdm` watcher registration and that a
+  watched file change re-publishes diagnostics; `scripts/check_manifest.py`
+  requires the smoke test and the README to cover them
+
 ## 0.26.0
 
 - `tdm-lsp` now advertises `implementationProvider` and answers

@@ -687,10 +687,26 @@ def main() -> int:
             "`g I` in Vim mode",
             "README must name the Vim-mode key for go to implementation",
         ),
+        (
+            "workspace/didChangeWatchedFiles",
+            "README must name workspace/didChangeWatchedFiles",
+        ),
+        (
+            "client/registerCapability",
+            "README must name client/registerCapability",
+        ),
+        (
+            "when any other `.tdm` file in the workspace changes",
+            "README must say diagnostics refresh when another .tdm file changes",
+        ),
     ):
         check(phrase in readme_flat, why)
 
     smoke = (ROOT / "scripts/lsp_smoke.py").read_text()
+    check(
+        "client/registerCapability" in smoke,
+        "scripts/lsp_smoke.py does not check the file watcher registration",
+    )
     check(
         "member completion" in smoke,
         "scripts/lsp_smoke.py does not exercise member completion after a dot",
@@ -700,6 +716,7 @@ def main() -> int:
         "workspace/didChangeConfiguration",
         "textDocument/didSave",
         "textDocument/formatting",
+        "workspace/didChangeWatchedFiles",
     ):
         check(
             method in smoke,
