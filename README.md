@@ -3,8 +3,9 @@
 Tandem (`.tdm`) support for [Zed](https://zed.dev): syntax highlighting,
 brackets, folds, indentation, an outline, snippets, diagnostics, quick fixes,
 hover, go-to-definition, go-to-type-definition, go-to-implementation,
-references, document symbols, signature help, inlay hints, rename, document
-highlights, completion, document links, project symbol search, a run button for
+references, document symbols, signature help, inlay hints, semantic tokens,
+rename, document highlights, completion, document links, project symbol search,
+a run button for
 `fn main`, Vim-mode text objects for functions, classes and comments, and
 formatting through `tdm-lsp`.
 
@@ -200,6 +201,26 @@ default:
   }
 }
 ```
+
+`tdm-lsp` also advertises `semanticTokensProvider` and answers
+`textDocument/semanticTokens/full`: every identifier is classified as the
+declaration it names — a function, a class, an interface, an enum, a type, a
+parameter or a variable — with `declaration` on the name at its declaration and
+`readonly` on a `const`; a member after a `.` is a property, a namespace import
+is a namespace, and a name the server cannot resolve is left out. Zed's
+semantic tokens are off by default; set `semantic_tokens` to `"combined"` for
+tree-sitter highlighting with semantic tokens on top, or `"full"` for semantic
+tokens alone, in `settings.json` (the `zed: open settings` action opens the
+file):
+
+```json
+{
+  "semantic_tokens": "combined"
+}
+```
+
+A change of mode can need the **`editor: restart language server`** action to
+take effect.
 
 `tdm-lsp` also answers `textDocument/prepareRename` and
 `textDocument/rename`. With the cursor on a name, run the **`editor: rename`**
