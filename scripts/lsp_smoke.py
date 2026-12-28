@@ -348,6 +348,18 @@ LINK_EXTENSIONLESS_SOURCE = 'import { area } from "./lib/link_geometry";\n'
 LINK_DIRECTORY_SOURCE = 'import { area } from "./lib/link_pkg";\n'
 LINK_INDEX_SOURCE = 'export fn area(r: number): number { return r * r; }\n'
 LINK_SINGLE_SOURCE = "import { area } from './lib/link_geometry.tdm';\n"
+TYPE_IMPORT_LIB_SOURCE = (
+    'export class Circle {\n'
+    '  radius: f64;\n'
+    '}\n'
+)
+TYPE_IMPORT_SOURCE = (
+    'import { Circle } from "./lib/type_import_lib.tdm";\n'
+    'fn main(): void {\n'
+    '  const c: Circle = new Circle();\n'
+    '  println(c);\n'
+    '}\n'
+)
 TYPE_SOURCE = (
     'class Vec {\n'
     '  x: f64;\n'
@@ -834,6 +846,8 @@ def main() -> int:
         link_pkg = root / "lib" / "link_pkg" / "index.tdm"
         link_directory_file = root / "link_directory.tdm"
         link_single_file = root / "link_single.tdm"
+        type_import_lib = root / "lib" / "type_import_lib.tdm"
+        type_import_file = root / "type_import.tdm"
         type_file = root / "type_definition.tdm"
         member_enum_file = root / "member_enum.tdm"
         member_file = root / "member.tdm"
@@ -912,6 +926,8 @@ def main() -> int:
         link_pkg.write_text(LINK_INDEX_SOURCE)
         link_directory_file.write_text(LINK_DIRECTORY_SOURCE)
         link_single_file.write_text(LINK_SINGLE_SOURCE)
+        type_import_lib.write_text(TYPE_IMPORT_LIB_SOURCE)
+        type_import_file.write_text(TYPE_IMPORT_SOURCE)
         type_file.write_text(TYPE_SOURCE)
         member_enum_file.write_text(MEMBER_ENUM_SOURCE)
         member_file.write_text(MEMBER_SOURCE)
@@ -2732,6 +2748,21 @@ def main() -> int:
                 errors.append(
                     "typeDefinition for a parameter did not return its "
                     f"interface: {parameter_type}"
+                )
+
+            type_import_uri = type_import_file.as_uri()
+            open_document(client, type_import_uri, TYPE_IMPORT_SOURCE)
+            imported_type = type_definition(
+                client, 96, type_import_uri, 2, 8
+            ).get("result")
+            if (
+                not isinstance(imported_type, dict)
+                or imported_type.get("uri") != type_import_lib.as_uri()
+                or imported_type.get("range", {}).get("start", {}).get("line") != 0
+            ):
+                errors.append(
+                    "typeDefinition for an imported type did not return its "
+                    f"declaration: {imported_type}"
                 )
 
             unknown_type = type_definition(client, 95, type_uri, 7, 2).get("result")
