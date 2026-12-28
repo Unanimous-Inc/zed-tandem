@@ -475,6 +475,13 @@ IMPORT_NAMES_MISSING_SOURCE = (
     'import { } from "./lib/nope.tdm";\n'
     'fn main(): void {}\n'
 )
+SEMANTIC_SOURCE = (
+    'fn add(a: number, b: number): number {\n'
+    '  return a + b;\n'
+    '}\n'
+    'const PI: number = 3.14;\n'
+    'println(add(PI, PI));\n'
+)
 WORKSPACE_SYMBOLS_LIB_SOURCE = (
     'export fn perimeter(a: f64, b: f64): f64 {\n'
     '  return a + b;\n'
@@ -976,6 +983,7 @@ def main() -> int:
         import_names_file = root / "import_names.tdm"
         import_names_prefix_file = root / "import_names_prefix.tdm"
         import_names_missing_file = root / "import_names_missing.tdm"
+        semantic_file = root / "semantic.tdm"
         import_names_lib = root / "lib" / "exports.tdm"
         import_path_lib = root / "lib" / "paths"
         import_path_geometry = import_path_lib / "geometry.tdm"
@@ -1069,6 +1077,7 @@ def main() -> int:
         import_names_file.write_text(IMPORT_NAMES_SOURCE)
         import_names_prefix_file.write_text(IMPORT_NAMES_PREFIX_SOURCE)
         import_names_missing_file.write_text(IMPORT_NAMES_MISSING_SOURCE)
+        semantic_file.write_text(SEMANTIC_SOURCE)
         import_names_lib.write_text(IMPORT_NAMES_LIB_SOURCE)
         import_path_lib.mkdir(parents=True, exist_ok=True)
         import_path_geometry.write_text(IMPORTED_SOURCE)
@@ -1098,6 +1107,11 @@ def main() -> int:
             )
             initialized = client.wait_for(lambda m: m.get("id") == 1)
             capabilities = initialized.get("result", {}).get("capabilities", {})
+            semantic_token_types = (
+                capabilities.get("semanticTokensProvider", {})
+                .get("legend", {})
+                .get("tokenTypes", [])
+            )
             if not capabilities.get("documentFormattingProvider"):
                 errors.append(
                     "initialize did not advertise documentFormattingProvider with "
@@ -3232,6 +3246,33 @@ def main() -> int:
                     "import name completion for a module that does not exist "
                     f"returned {names_missing}"
                 )
+
+            semantic_uri = semantic_file.as_uri()
+            open_document(client, semantic_uri, SEMANTIC_SOURCE)
+            semantic_response = semantic_tokens(client, 111, semantic_uri).get(
+                "result"
+            )
+            if not isinstance(semantic_response, dict):
+                errors.append(f"semanticTokens/full returned {semantic_response}")
+            else:
+                decoded = decode_semantic_tokens(
+                    semantic_response.get("data", []), semantic_token_types
+                )
+                expected_tokens = {
+                    (0, 3): {"length": 3, "type": "function", "modifiers": 1},
+                    (0, 7): {"length": 1, "type": "parameter", "modifiers": 1},
+                    (1, 9): {"length": 1, "type": "parameter", "modifiers": 0},
+                    (3, 6): {"length": 2, "type": "variable", "modifiers": 3},
+                    (4, 8): {"length": 3, "type": "function", "modifiers": 0},
+                    (4, 12): {"length": 2, "type": "variable", "modifiers": 0},
+                }
+                for position, expected in expected_tokens.items():
+                    token = decoded.get(position)
+                    if token != expected:
+                        errors.append(
+                            f"semantic token at {position[0]}:{position[1]} is "
+                            f"{token}, expected {expected}"
+                        )
         except TimeoutError as error:
             errors.append(str(error))
         finally:
