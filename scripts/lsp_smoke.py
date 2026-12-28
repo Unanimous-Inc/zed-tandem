@@ -348,6 +348,21 @@ LINK_EXTENSIONLESS_SOURCE = 'import { area } from "./lib/link_geometry";\n'
 LINK_DIRECTORY_SOURCE = 'import { area } from "./lib/link_pkg";\n'
 LINK_INDEX_SOURCE = 'export fn area(r: number): number { return r * r; }\n'
 LINK_SINGLE_SOURCE = "import { area } from './lib/link_geometry.tdm';\n"
+TYPE_SOURCE = (
+    'class Vec {\n'
+    '  x: f64;\n'
+    '}\n'
+    'interface Shape {\n'
+    '  area(): f64;\n'
+    '}\n'
+    'fn show(s: Shape): void {\n'
+    '  println(s);\n'
+    '}\n'
+    'fn main(): void {\n'
+    '  const v: Vec = new Vec();\n'
+    '  println(v);\n'
+    '}\n'
+)
 MEMBER_ENUM_SOURCE = (
     'enum Color {\n'
     '  Red = 1,\n'
@@ -599,6 +614,22 @@ def signature_help(
     return client.wait_for(lambda m: m.get("id") == request_id)
 
 
+def type_definition(
+    client: Client, request_id: int, uri: str, line: int, character: int
+) -> dict:
+    client.send(
+        {
+            "id": request_id,
+            "method": "textDocument/typeDefinition",
+            "params": {
+                "textDocument": {"uri": uri},
+                "position": {"line": line, "character": character},
+            },
+        }
+    )
+    return client.wait_for(lambda m: m.get("id") == request_id)
+
+
 def workspace_symbols(client: Client, request_id: int, query: str) -> dict:
     client.send(
         {
@@ -803,6 +834,7 @@ def main() -> int:
         link_pkg = root / "lib" / "link_pkg" / "index.tdm"
         link_directory_file = root / "link_directory.tdm"
         link_single_file = root / "link_single.tdm"
+        type_file = root / "type_definition.tdm"
         member_enum_file = root / "member_enum.tdm"
         member_file = root / "member.tdm"
         member_prefix_file = root / "member_prefix.tdm"
@@ -880,6 +912,7 @@ def main() -> int:
         link_pkg.write_text(LINK_INDEX_SOURCE)
         link_directory_file.write_text(LINK_DIRECTORY_SOURCE)
         link_single_file.write_text(LINK_SINGLE_SOURCE)
+        type_file.write_text(TYPE_SOURCE)
         member_enum_file.write_text(MEMBER_ENUM_SOURCE)
         member_file.write_text(MEMBER_SOURCE)
         member_prefix_file.write_text(MEMBER_PREFIX_SOURCE)
@@ -921,6 +954,8 @@ def main() -> int:
                 errors.append("initialize did not advertise hoverProvider")
             if not capabilities.get("definitionProvider"):
                 errors.append("initialize did not advertise definitionProvider")
+            if not capabilities.get("typeDefinitionProvider"):
+                errors.append("initialize did not advertise typeDefinitionProvider")
             if not capabilities.get("referencesProvider"):
                 errors.append("initialize did not advertise referencesProvider")
             if not capabilities.get("documentSymbolProvider"):
@@ -2674,6 +2709,36 @@ def main() -> int:
                             errors.append(
                                 f"member completion listed {label} as {item}"
                             )
+
+            type_uri = type_file.as_uri()
+            open_document(client, type_uri, TYPE_SOURCE)
+            local_type = type_definition(client, 93, type_uri, 10, 8).get("result")
+            if (
+                not isinstance(local_type, dict)
+                or local_type.get("uri") != type_uri
+                or local_type.get("range", {}).get("start", {}).get("line") != 0
+            ):
+                errors.append(
+                    "typeDefinition for a local binding did not return its "
+                    f"class: {local_type}"
+                )
+
+            parameter_type = type_definition(client, 94, type_uri, 6, 8).get("result")
+            if (
+                not isinstance(parameter_type, dict)
+                or parameter_type.get("uri") != type_uri
+                or parameter_type.get("range", {}).get("start", {}).get("line") != 3
+            ):
+                errors.append(
+                    "typeDefinition for a parameter did not return its "
+                    f"interface: {parameter_type}"
+                )
+
+            unknown_type = type_definition(client, 95, type_uri, 7, 2).get("result")
+            if unknown_type is not None:
+                errors.append(
+                    f"typeDefinition for an unknown name returned {unknown_type}"
+                )
 
             member_enum_uri = member_enum_file.as_uri()
             open_document(client, member_enum_uri, MEMBER_ENUM_SOURCE)
