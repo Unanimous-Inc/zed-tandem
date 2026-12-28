@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.30.0
+
+- completion inside an import's braces lists the names the imported module
+  exports — its functions, classes, interfaces, enums, types and bindings
+  marked `export` — with their kinds and signatures; a declaration the module
+  does not export is not offered, the name typed after the brace or the last
+  comma filters the list, and a module that cannot be found shows nothing
+- the provisioned server moves to tandem.nvim `3051123`, which adds
+  named-import completion; `TANDEM_NVIM_REV`, `TANDEM_NVIM_SHA256`, the CI
+  workflow and the README name the new commit
+- `scripts/lsp_smoke.py` checks named-import completion for the exports of a
+  module and their kinds, a typed prefix and a module that does not exist;
+  `scripts/check_manifest.py` requires the smoke test and the README to cover
+  them
+
 ## 0.29.0
 
 - completion inside an import source string lists the `.tdm` files and folders
