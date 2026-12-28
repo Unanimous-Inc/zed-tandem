@@ -860,6 +860,8 @@ def main() -> int:
                 errors.append("initialize did not advertise referencesProvider")
             if not capabilities.get("documentSymbolProvider"):
                 errors.append("initialize did not advertise documentSymbolProvider")
+            if not capabilities.get("workspaceSymbolProvider"):
+                errors.append("initialize did not advertise workspaceSymbolProvider")
             signature_help_provider = capabilities.get("signatureHelpProvider")
             if not signature_help_provider:
                 errors.append("initialize did not advertise signatureHelpProvider")
