@@ -429,6 +429,15 @@ MEMBER_ACCESS_SOURCE = (
     '  println(v.add(v));\n'
     '}\n'
 )
+MEMBER_UNKNOWN_SOURCE = (
+    'class Vec {\n'
+    '  x: f64;\n'
+    '}\n'
+    'fn main(): void {\n'
+    '  const v: Vec = new Vec();\n'
+    '  println(v.missing);\n'
+    '}\n'
+)
 WORKSPACE_SYMBOLS_LIB_SOURCE = (
     'export fn perimeter(a: f64, b: f64): f64 {\n'
     '  return a + b;\n'
@@ -893,6 +902,7 @@ def main() -> int:
         member_file = root / "member.tdm"
         member_prefix_file = root / "member_prefix.tdm"
         member_access_file = root / "member_access.tdm"
+        member_unknown_file = root / "member_unknown.tdm"
         workspace_symbols_lib = root / "lib" / "workspace_symbols_lib.tdm"
         workspace_symbols_app = root / "workspace_symbols.tdm"
         broken.write_text(BROKEN)
@@ -975,6 +985,7 @@ def main() -> int:
         member_file.write_text(MEMBER_SOURCE)
         member_prefix_file.write_text(MEMBER_PREFIX_SOURCE)
         member_access_file.write_text(MEMBER_ACCESS_SOURCE)
+        member_unknown_file.write_text(MEMBER_UNKNOWN_SOURCE)
         workspace_symbols_lib.write_text(WORKSPACE_SYMBOLS_LIB_SOURCE)
         workspace_symbols_app.write_text(WORKSPACE_SYMBOLS_APP_SOURCE)
 
@@ -2802,6 +2813,30 @@ def main() -> int:
                 errors.append(
                     "hover on the member after a dot did not show its "
                     f"declaration: {member_hover}"
+                )
+
+            member_definition = definition(
+                client, 103, member_access_uri, 6, 12
+            ).get("result")
+            if (
+                not member_definition
+                or member_definition.get("uri") != member_access_uri
+                or member_definition.get("range", {}).get("start", {}).get("line") != 2
+            ):
+                errors.append(
+                    "definition on the member after a dot did not return it: "
+                    f"{member_definition}"
+                )
+
+            member_unknown_uri = member_unknown_file.as_uri()
+            open_document(client, member_unknown_uri, MEMBER_UNKNOWN_SOURCE)
+            unknown_member_definition = definition(
+                client, 104, member_unknown_uri, 5, 12
+            ).get("result")
+            if unknown_member_definition is not None:
+                errors.append(
+                    "definition on a member the type does not declare returned "
+                    f"{unknown_member_definition}"
                 )
 
             implementation_uri = implementation_file.as_uri()
