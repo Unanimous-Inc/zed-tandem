@@ -13,9 +13,9 @@ extension. The language is Tandem,
 [Unanimous-Inc/tandem](https://github.com/Unanimous-Inc/tandem).
 
 **Docs status:** documents the extension against Tandem 4.13.0,
-tandem-treesitter at `6f6f509` (the commit `extension.toml` pins) and
+tandem-treesitter at `38c8571` (the commit `extension.toml` pins) and
 tandem.nvim at `bad170e` (the commit `src/lib.rs` pins for provisioning),
-checked at `126e3d3`.
+checked at `3da0349`.
 
 ## Install
 
@@ -404,7 +404,7 @@ parts that live in this repository.
     ```toml
     [tandem]
     submodule = "extensions/tandem"
-    version = "0.20.0"
+    version = "0.21.0"
     ```
 
   - Run `pnpm sort-extensions` so `extensions.toml` and `.gitmodules` are
@@ -435,9 +435,11 @@ parts that live in this repository.
   bundled server or build output, the README's submission checklist) and the
   claims in this README.
 - `scripts/check_queries.py` — every query compiles against the grammar commit
-  `extension.toml` pins, `tests/sample.tdm` parses cleanly, the 4.13 and
-  6f6f509 nodes are captured by the text and the line they land on, and the
-  runnable query captures `fn main` and no other function. Needs the
+  `extension.toml` pins, the pinned grammar's own `queries/*.scm` compile
+  against its parser (Zed prefers those when the checkout carries them),
+  `tests/sample.tdm` parses cleanly, the 4.13 and `38c8571` nodes are captured
+  by the text and the line they land on, and the runnable query captures
+  `fn main` and no other function. Needs the
   `tree-sitter` CLI (`TREE_SITTER` overrides the path) and either network access
   to clone the grammar or `TANDEM_TREESITTER_DIR` pointing at a checkout.
 - `scripts/check_snippets.py` — the snippets file is valid JSON in Zed's snippet
@@ -510,7 +512,7 @@ the gates.
 | `scripts/check_snippets.py` | validates the snippets file and parses every snippet body with the pinned grammar |
 | `scripts/grammar.py` | checks out and builds the pinned grammar for the query and snippet checks |
 | `scripts/lsp_smoke.py` | speaks LSP to `tdm-lsp` over stdio, including the format-on-save sequence, the quick fixes, hover, definition, references, document symbols, signature help, inlay hints, rename, document highlights, completion and document links |
-| `tests/sample.tdm` | the sample the query checks run against, covering the 4.13 and 6f6f509 syntax |
+| `tests/sample.tdm` | the sample the query checks run against, covering the 4.13 and `38c8571` syntax |
 | `.github/workflows/ci.yml` | runs `scripts/check.sh` on push and pull requests |
 | `CHANGELOG.md` | what changed in each extension version |
 | `LICENSE` | the MIT license the extension is published under |

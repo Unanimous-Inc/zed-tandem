@@ -98,7 +98,7 @@ fn sumFirstAndThird([a, , c]: f64[]): f64 {
   return a + c;
 }
 
-fn take({ x }?: any): f64 {
+fn take({ x }: any = {}): f64 {
   return x;
 }
 
@@ -133,7 +133,7 @@ fn main() {
   let t = `value ${x} end`;
   let re = /ab+c/gi;
   let n = new Base();
-  let m = new ns.Base<f64>();
+  let m = new Map<f64>();
   let v = obj?.a;
   let w = obj?.["a"];
   let z = obj?.();
@@ -172,7 +172,7 @@ fn main() {
     println(k);
   }
 
-  for (k in obj) {
+  for (const k in obj) {
     println(k);
   }
 
@@ -213,5 +213,5 @@ fn main() {
   }
 
   defer println("bye");
-  println(this, super);
+  println(this);
 }

@@ -20,10 +20,11 @@ LANG_NAME = "tandem"
 
 
 class Grammar:
-    def __init__(self, cli: str, lib: pathlib.Path, rev: str):
+    def __init__(self, cli: str, lib: pathlib.Path, rev: str, checkout: pathlib.Path):
         self.cli = cli
         self.lib = lib
         self.rev = rev
+        self.checkout = checkout
 
 
 def pinned_grammar() -> tuple[str, str]:
@@ -80,7 +81,7 @@ def load_grammar(cli: str, scratch: pathlib.Path) -> Grammar:
         raise RuntimeError(
             f"building the grammar at {rev[:7]} failed: {(built.stdout + built.stderr).strip()}"
         )
-    return Grammar(cli, lib, rev)
+    return Grammar(cli, lib, rev, checkout)
 
 
 def run_query(grammar: Grammar, query: pathlib.Path, *paths: pathlib.Path):

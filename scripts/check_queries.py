@@ -181,6 +181,18 @@ def main() -> int:
                 f"{(parsed.stdout + parsed.stderr).strip()}"
             )
 
+        # The grammar's own queries ship with the pin, and Zed replaces ours
+        # with them when it finds them in the checkout. A pin whose queries do
+        # not compile against its own parser is a grammar nobody can use, so
+        # this fails here rather than in Zed.
+        for query in sorted((grammar.checkout / "queries").glob("*.scm")):
+            compiled = run_query(grammar, query)
+            if compiled.returncode != 0:
+                errors.append(
+                    f"{rev[:7]}'s own queries/{query.name} does not compile against its "
+                    f"parser: {compiled.stderr.strip()}"
+                )
+
         sample_lines = SAMPLE.read_text().splitlines()
         for name in ("highlights", "brackets", "indents", "folds", "outline", "runnables"):
             query = ROOT / f"languages/tdm/{name}.scm"
