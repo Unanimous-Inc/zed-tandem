@@ -833,6 +833,36 @@ def document_links(client: Client, request_id: int, uri: str) -> dict:
     return client.wait_for(lambda m: m.get("id") == request_id)
 
 
+def semantic_tokens(client: Client, request_id: int, uri: str) -> dict:
+    client.send(
+        {
+            "id": request_id,
+            "method": "textDocument/semanticTokens/full",
+            "params": {"textDocument": {"uri": uri}},
+        }
+    )
+    return client.wait_for(lambda m: m.get("id") == request_id)
+
+
+def decode_semantic_tokens(data: list[int], types: list[str]) -> dict:
+    tokens = {}
+    line = 0
+    character = 0
+    for index in range(0, len(data), 5):
+        delta_line, delta_start, length, token_type, modifiers = data[
+            index : index + 5
+        ]
+        line += delta_line
+        character = character + delta_start if delta_line == 0 else delta_start
+        name = types[token_type] if token_type < len(types) else str(token_type)
+        tokens[(line, character)] = {
+            "length": length,
+            "type": name,
+            "modifiers": modifiers,
+        }
+    return tokens
+
+
 def completion_item(items: list[dict], label: str) -> dict | None:
     for item in items or []:
         if item.get("label") == label:
@@ -1128,6 +1158,40 @@ def main() -> int:
                 errors.append(
                     "initialize did not advertise documentHighlightProvider"
                 )
+            semantic_tokens_provider = capabilities.get("semanticTokensProvider")
+            if not semantic_tokens_provider:
+                errors.append("initialize did not advertise semanticTokensProvider")
+            else:
+                legend = semantic_tokens_provider.get("legend", {})
+                token_types = legend.get("tokenTypes", [])
+                token_modifiers = legend.get("tokenModifiers", [])
+                for name in (
+                    "namespace",
+                    "class",
+                    "enum",
+                    "interface",
+                    "type",
+                    "function",
+                    "property",
+                    "parameter",
+                    "variable",
+                ):
+                    if name not in token_types:
+                        errors.append(
+                            "semanticTokensProvider legend is missing "
+                            f"{name}: {semantic_tokens_provider}"
+                        )
+                for name in ("declaration", "readonly"):
+                    if name not in token_modifiers:
+                        errors.append(
+                            "semanticTokensProvider legend is missing the "
+                            f"{name} modifier: {semantic_tokens_provider}"
+                        )
+                if semantic_tokens_provider.get("full") is not True:
+                    errors.append(
+                        "semanticTokensProvider does not answer a full "
+                        f"request: {semantic_tokens_provider}"
+                    )
             completion_provider = capabilities.get("completionProvider")
             if not completion_provider:
                 errors.append("initialize did not advertise completionProvider")
