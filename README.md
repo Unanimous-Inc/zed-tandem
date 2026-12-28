@@ -124,6 +124,13 @@ the default export, and the hover names the file it came from. Run the
 for hover and **`editor: go to definition`** (`f12` on both) for definition;
 both do nothing for a name with no declaration.
 
+After a `.`, hover and definition resolve the member on the type of the value
+before the dot: in `v.add(v)` the receiver `v` is typed by its annotation and
+`add` resolves to the member its class or interface declares, in the current
+file or in the file that type is imported from. The hover shows the member's
+declaration and names the imported file; a member the type does not declare
+does nothing.
+
 `tdm-lsp` advertises `typeDefinitionProvider` and answers
 `textDocument/typeDefinition`: the declaration of the type the symbol under the
 cursor names. A `let`/`const` or parameter takes its type from the annotation,
