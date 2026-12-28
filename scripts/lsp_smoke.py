@@ -60,7 +60,9 @@ depends on:
   line (the declaration signature, the import source or `keyword`); a scoped
   declaration wins on a name collision, items are filtered by the identifier
   prefix before the cursor, a missing file returns nothing and an unmatched
-  prefix returns an empty list;
+  prefix returns an empty list; inside an import source string it lists the
+  `.tdm` files of the directory the string names, filtered by the typed
+  prefix, with an empty list for a directory that does not exist;
 - textDocument/documentLink links each import source string to the imported
   file — resolving a missing `.tdm` extension and a directory `index.tdm` —
   with one link shared by several names imported from the same statement; an
