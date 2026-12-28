@@ -975,7 +975,13 @@ def main() -> int:
                     "params": {
                         "processId": os.getpid(),
                         "rootUri": root.as_uri(),
-                        "capabilities": {},
+                        "capabilities": {
+                            "workspace": {
+                                "didChangeWatchedFiles": {
+                                    "dynamicRegistration": True,
+                                }
+                            }
+                        },
                         "initializationOptions": INITIALIZATION_OPTIONS,
                     },
                 }
@@ -1063,6 +1069,23 @@ def main() -> int:
                     f"server does not answer: {document_link_provider}"
                 )
             client.send({"method": "initialized", "params": {}})
+            registered = client.wait_for(
+                lambda m: m.get("method") == "client/registerCapability"
+            )
+            registrations = registered.get("params", {}).get("registrations", [])
+            watcher = None
+            for registration in registrations:
+                if registration.get("method") != "workspace/didChangeWatchedFiles":
+                    continue
+                options = registration.get("registerOptions", {})
+                for entry in options.get("watchers", []):
+                    if entry.get("globPattern") == "**/*.tdm":
+                        watcher = entry
+            if watcher is None:
+                errors.append(
+                    "initialize did not register a .tdm file watcher: "
+                    f"{registered}"
+                )
             client.send(
                 {
                     "method": "workspace/didChangeConfiguration",
