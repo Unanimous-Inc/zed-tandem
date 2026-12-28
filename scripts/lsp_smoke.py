@@ -419,6 +419,16 @@ MEMBER_PREFIX_SOURCE = (
     '  v.a\n'
     '}\n'
 )
+MEMBER_ACCESS_SOURCE = (
+    'class Vec {\n'
+    '  x: f64;\n'
+    '  add(o: Vec): Vec { return this; }\n'
+    '}\n'
+    'fn main(): void {\n'
+    '  const v: Vec = new Vec();\n'
+    '  println(v.add(v));\n'
+    '}\n'
+)
 WORKSPACE_SYMBOLS_LIB_SOURCE = (
     'export fn perimeter(a: f64, b: f64): f64 {\n'
     '  return a + b;\n'
@@ -882,6 +892,7 @@ def main() -> int:
         member_enum_file = root / "member_enum.tdm"
         member_file = root / "member.tdm"
         member_prefix_file = root / "member_prefix.tdm"
+        member_access_file = root / "member_access.tdm"
         workspace_symbols_lib = root / "lib" / "workspace_symbols_lib.tdm"
         workspace_symbols_app = root / "workspace_symbols.tdm"
         broken.write_text(BROKEN)
@@ -963,6 +974,7 @@ def main() -> int:
         member_enum_file.write_text(MEMBER_ENUM_SOURCE)
         member_file.write_text(MEMBER_SOURCE)
         member_prefix_file.write_text(MEMBER_PREFIX_SOURCE)
+        member_access_file.write_text(MEMBER_ACCESS_SOURCE)
         workspace_symbols_lib.write_text(WORKSPACE_SYMBOLS_LIB_SOURCE)
         workspace_symbols_app.write_text(WORKSPACE_SYMBOLS_APP_SOURCE)
 
@@ -2781,6 +2793,16 @@ def main() -> int:
                             errors.append(
                                 f"member completion listed {label} as {item}"
                             )
+
+            member_access_uri = member_access_file.as_uri()
+            open_document(client, member_access_uri, MEMBER_ACCESS_SOURCE)
+            member_hover = hover(client, 102, member_access_uri, 6, 12).get("result")
+            member_hover_value = (member_hover or {}).get("contents", {}).get("value", "")
+            if "add(o: Vec): Vec" not in member_hover_value:
+                errors.append(
+                    "hover on the member after a dot did not show its "
+                    f"declaration: {member_hover}"
+                )
 
             implementation_uri = implementation_file.as_uri()
             open_document(client, implementation_uri, IMPLEMENTATION_SOURCE)
