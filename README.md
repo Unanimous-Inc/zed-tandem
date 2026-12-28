@@ -17,7 +17,7 @@ extension. The language is Tandem,
 **Docs status:** documents the extension against Tandem 4.13.0,
 tandem-treesitter at `38c8571` (the commit `extension.toml` pins) and
 tandem.nvim at `d6b0f47` (the commit `src/lib.rs` pins for provisioning),
-checked at `445f798`.
+checked at `e5b419c`.
 
 ## Install
 
