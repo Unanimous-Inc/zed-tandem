@@ -687,6 +687,18 @@ def main() -> int:
             "`g I` in Vim mode",
             "README must name the Vim-mode key for go to implementation",
         ),
+        (
+            "workspace/didChangeWatchedFiles",
+            "README must name workspace/didChangeWatchedFiles",
+        ),
+        (
+            "client/registerCapability",
+            "README must name client/registerCapability",
+        ),
+        (
+            "when any other `.tdm` file in the workspace changes",
+            "README must say diagnostics refresh when another .tdm file changes",
+        ),
     ):
         check(phrase in readme_flat, why)
 
@@ -700,6 +712,7 @@ def main() -> int:
         "workspace/didChangeConfiguration",
         "textDocument/didSave",
         "textDocument/formatting",
+        "workspace/didChangeWatchedFiles",
     ):
         check(
             method in smoke,
