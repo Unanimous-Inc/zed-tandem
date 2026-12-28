@@ -201,6 +201,14 @@ cursor. A missing file returns nothing. Zed shows completions as you type
 completions`** action (`ctrl-space` on macOS and Linux) to open the menu
 yourself.
 
+After a `.` the list is the members of the receiver's type instead: a class's
+or interface's fields and methods, or an enum's members. The receiver's type
+comes from its declaration — a `let`/`const` annotation, a parameter
+annotation, a `new Type(…)`, or a class name used directly — in the current
+file or imported from another, and the name after the dot filters the list.
+`completionProvider` declares `.` as a trigger character, so Zed asks for the
+list as you type the dot.
+
 `tdm-lsp` also answers `textDocument/documentLink` for import statements: each
 import source string becomes a link to the imported file, resolving a missing
 `.tdm` extension and a directory `index.tdm`. Several names imported from the
